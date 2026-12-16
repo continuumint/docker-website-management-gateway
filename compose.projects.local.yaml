@@ -24,41 +24,104 @@
 #     to the ideabosque GitHub org with read access to every repository
 #     requirements-silvaengine.txt names.
 #
-# Constraint: the platform needs two databases (wme for the engine, wmi for
-# the identity module). Both live in the single PostgreSQL container
-# defined in docker-compose.yml; the init script
+# --------------------------------------------------------------------------
+# Constraint: TWO databases, ONE PostgreSQL container
+# --------------------------------------------------------------------------
+# The platform needs two databases (wme for the engine, wmi for the identity
+# module). Both live in the single PostgreSQL container defined in
+# docker-compose.yml; the init script
 # postgres/init/01-create-databases.sh creates the second one on first start.
 # Do NOT split them into separate PostgreSQL containers — the platform's
 # transaction-scoped cross-database operations assume one server.
 #
-# Host variables expected in .env (do not hardcode paths here; the project
-# runs on different machines):
+# --------------------------------------------------------------------------
+# Constraint: NO frontend service in this compose
+# --------------------------------------------------------------------------
+# docker-compose.yml does NOT define a frontend / web / nginx / next service.
+# The workbench runs as an optional compose profile (workbench) with its own
+# Dockerfile in ./workbench/ — that is the platform's frontend, and it stays
+# in compose because it is a separate container. There is no static/SSR
+# frontend service to remove from this overlay. If the workbench profile is
+# not needed, leave it out: `docker compose --profile workbench up -d`.
 #
-#   WMI_SRC   path to the website_management_identity_engine repo
-#             (default ../website_management_identity_engine)
-#   WME_SRC   path to the website_management_engine repo
-#             (default ../website_management_engine)
-#   SILVAENGINE_SRC
-#             path to the silvaengine repo (default ../../silvaengine)
-#             — not used by the current image build but kept in .env for the
-#             engine-migrate profile service's volume mount compatibility.
-#   WORKBENCH_SRC, WORKBENCH_DOCKERFILE
-#             paths for the optional workbench compose profile.
+# --------------------------------------------------------------------------
+# Host variables (paths the gateway and engine-migrate services consume)
+# --------------------------------------------------------------------------
+# Every entry below is set in .env (see .env.example). Do not hardcode host
+# paths in this file; the project runs on different machines. Variables are
+# documented with their purpose, default value (if any), and which compose
+# service consumes them.
 #
-# The base docker-compose.yml already binds the two module packages under
+# WMI_SRC
+#   Purpose:   Path to the website_management_identity_engine repo on the
+#              host. The gateway service bind-mounts the inner package
+#              directory (one level below the repo root, same name) into
+#              /app/modules/website_management_identity_engine so the gateway
+#              process imports it as a Python package.
+#   Default:   ../website_management_identity_engine (relative to this
+#              project folder; `${WMI_SRC:-../website_management_identity_engine}`
+#              in docker-compose.yml). Override in .env if the repo lives
+#              somewhere else.
+#   Consumer:  services.gateway (volume mount).
+#
+# WME_SRC
+#   Purpose:   Path to the website_management_engine repo on the host. The
+#              gateway service bind-mounts its inner package into
+#              /app/modules/website_management_engine; the engine-migrate
+#              profile service bind-mounts the repo root (the migration sits
+#              at <repo>/migration, sibling to the package, not inside it)
+#              into /app/eng-src.
+#   Default:   ../website_management_engine (relative to this project folder;
+#              `${WME_SRC:-../website_management_engine}` in docker-compose.yml).
+#              Override in .env if the repo lives somewhere else.
+#   Consumer:  services.gateway, services.engine-migrate (volume mounts).
+#
+# SILVAENGINE_SRC
+#   Purpose:   Path to the silvaengine repo on the host. NOT consumed by any
+#              service in the current docker-compose.yml — the SilvaEngine
+#              framework is pip-installed into the gateway image over SSH
+#              from requirements-silvaengine.txt, so a bind mount is not
+#              used here. Retained in .env.example for compatibility with
+#              older releases that did mount it. No overlay mount added.
+#   Default:   none in docker-compose.yml (the value ../../silvaengine in
+#              .env.example is a legacy default). Set explicitly if your
+#              tooling still reads it.
+#   Consumer:  (none).
+#
+# WORKBENCH_SRC
+#   Purpose:   Path to the website_management_workbench repo on the host.
+#              The workbench profile service uses it as the build context.
+#   Default:   ../website_management_workbench
+#              (`${WORKBENCH_SRC:-../website_management_workbench}` in
+#              docker-compose.yml). Override in .env if the repo lives
+#              somewhere else.
+#   Consumer:  services.workbench (build context).
+#
+# WORKBENCH_DOCKERFILE
+#   Purpose:   Path to the workbench Dockerfile, relative to the workbench
+#              repo (it lives in this project so the workbench repo stays
+#              unchanged).
+#   Default:   ../docker-website-management-gateway/workbench/Dockerfile
+#              (`${WORKBENCH_DOCKERFILE:-../docker-website-management-gateway/workbench/Dockerfile}`
+#              in docker-compose.yml).
+#   Consumer:  services.workbench (build dockerfile).
+#
+# --------------------------------------------------------------------------
+# How this overlay relates to the base compose
+# --------------------------------------------------------------------------
+# The base docker-compose.yml already binds ${WMI_SRC} and ${WME_SRC} into
 # /app/modules on PYTHONPATH=/app/modules, runs supervisord.conf that calls
-# scripts/gateway_app.py:create_app_from_env (so the identity bridge entry
-# is registered in the gateway's _AUTH_BRIDGES registry before create_app),
-# and loads the generated settings JSON. This file therefore does NOT
-# redeclare those keys — they would duplicate what's in the base and the
-# "do not duplicate keys that are already in .env" rule from a2a's pattern
-# applies. To override a base value for this deployment, add the override
-# under services.<name> below; to extend the stack with another service,
-# add it under services.<new_name> here.
+# scripts/gateway_app.py:create_app_from_env (so the identity bridge entry is
+# registered in the gateway's _AUTH_BRIDGES registry before create_app), and
+# loads the generated settings JSON. This overlay therefore does NOT
+# redeclare those keys — that would duplicate what's in the base. To override
+# a base value for this deployment, add the override under services.<name>
+# below; to extend the stack with another service, add it under
+# services.<new_name> here.
 #
 # Select this manifest with `COMPOSE_FILE=compose.projects.local.yaml` in
-# .env, the same way docker-a2a-gateway does. Without that variable,
-# docker compose picks up docker-compose.yml directly.
+# .env, the same way docker-a2a-gateway does. Without that variable, docker
+# compose picks up docker-compose.yml directly.
 # =============================================================================
 
 name: docker-website-management-gateway

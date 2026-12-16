@@ -1,4 +1,5 @@
 {
+  "a2a_ai_agent_type": "omp",
   "db_backend": "postgresql",
   "jwt_config": {
     "access_token_ttl_minutes": 60,
@@ -13,6 +14,6 @@
     "password": "example-only-generate-env-writes-the-real-redis-password",
     "port": 6379
   },
-  "wme_database_url": "postgresql+psycopg2://wme:example-only@postgres:5432/wme",
-  "wmi_database_url": "postgresql+psycopg2://wme:example-only@postgres:5432/wmi"
+  "wme_database_url": "postgresql://wme:example-only@postgres:5432/wme",
+  "wmi_database_url": "postgresql://wme:example-only@postgres:5432/wmi"
 }

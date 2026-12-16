@@ -1,0 +1,67 @@
+# =============================================================================
+# docker-website-management-gateway — local deployment manifest
+# =============================================================================
+# This file is the operator-owned entry point for managing the
+# docker-website-management-gateway stack. It is the analogue of
+# docker-a2a-gateway/compose.projects.local.yaml.
+#
+# What lives here, and where everything else lives:
+#
+#   * The base compose project (services, networks, volumes, image build
+#     context, the gateway / postgres / redis / engine-migrate / workbench
+#     services) is in ./docker-compose.yml in this folder. DO NOT edit that
+#     file as a project-specific change — every change there is a change to
+#     the shared gateway image. Project-specific values that only this
+#     deployment needs live here instead.
+#
+#   * The gateway settings JSON (database URLs, jwt_config, Redis) the
+#     gateway process loads is env/settings.local.json, written by
+#     scripts/generate_env.py from env/settings.example.json. Secrets live in
+#     .env. Both files are gitignored.
+#
+#   * The deploy key for the private framework repositories lives in
+#     secrets/silvaengine_deploy_key (gitignored). Add its public counterpart
+#     to the ideabosque GitHub org with read access to every repository
+#     requirements-silvaengine.txt names.
+#
+# Constraint: the platform needs two databases (wme for the engine, wmi for
+# the identity module). Both live in the single PostgreSQL container
+# defined in docker-compose.yml; the init script
+# postgres/init/01-create-databases.sh creates the second one on first start.
+# Do NOT split them into separate PostgreSQL containers — the platform's
+# transaction-scoped cross-database operations assume one server.
+#
+# Host variables expected in .env (do not hardcode paths here; the project
+# runs on different machines):
+#
+#   WMI_SRC   path to the website_management_identity_engine repo
+#             (default ../website_management_identity_engine)
+#   WME_SRC   path to the website_management_engine repo
+#             (default ../website_management_engine)
+#   SILVAENGINE_SRC
+#             path to the silvaengine repo (default ../../silvaengine)
+#             — not used by the current image build but kept in .env for the
+#             engine-migrate profile service's volume mount compatibility.
+#   WORKBENCH_SRC, WORKBENCH_DOCKERFILE
+#             paths for the optional workbench compose profile.
+#
+# The base docker-compose.yml already binds the two module packages under
+# /app/modules on PYTHONPATH=/app/modules, runs supervisord.conf that calls
+# scripts/gateway_app.py:create_app_from_env (so the identity bridge entry
+# is registered in the gateway's _AUTH_BRIDGES registry before create_app),
+# and loads the generated settings JSON. This file therefore does NOT
+# redeclare those keys — they would duplicate what's in the base and the
+# "do not duplicate keys that are already in .env" rule from a2a's pattern
+# applies. To override a base value for this deployment, add the override
+# under services.<name> below; to extend the stack with another service,
+# add it under services.<new_name> here.
+#
+# Select this manifest with `COMPOSE_FILE=compose.projects.local.yaml` in
+# .env, the same way docker-a2a-gateway does. Without that variable,
+# docker compose picks up docker-compose.yml directly.
+# =============================================================================
+
+name: docker-website-management-gateway
+
+include:
+  - path: ./docker-compose.yml

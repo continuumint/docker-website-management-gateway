@@ -10,8 +10,10 @@ databases and a Redis 7 instance.
 | `gateway` | always | 8000 | 8000 |
 | `postgres` | always | 5432 | 5432 |
 | `redis` | always | 6379 | 6399 |
-| `workbench` | `workbench` | 3000 | 3000 |
 | `engine-migrate` | `ops` | none | none |
+
+The workbench runs on the host (dev server) or in a separate deployment,
+not in this compose.
 
 The gateway image installs the SilvaEngine framework packages over SSH from
 the private `ideabosque` GitHub org (see "Private repositories" below) and the
@@ -64,12 +66,6 @@ plain command when `make` is not available; run them from this folder).
      make bootstrap-admin
    ```
 
-7. **Optional: the workbench.**
-
-   ```bash
-   make workbench-up    # builds ../website_management_workbench and starts it
-   ```
-
 ## Private repositories
 
 The SilvaEngine framework packages live in the private
@@ -107,10 +103,9 @@ network access to `github.com`.
 | Gateway | `http://localhost:8000` | `GET /health` is public. Identity route: `POST /{endpoint_id}/identity_graphql`; engine route: `POST /{endpoint_id}/website_management_graphql`. Both take the tenant's id in the `Part-Id` header. |
 | PostgreSQL | `localhost:5432` | Role `wme` (password from `.env`); databases `wme` (engine) and `wmi` (identity module) |
 | Redis | `localhost:6399` | Password from `.env`; append-only persistence in the `redis-data` volume |
-| Workbench | `http://localhost:3000` | With the `workbench` profile only |
 
 Change a host port in `.env` (`GATEWAY_HOST_PORT`, `POSTGRES_HOST_PORT`,
-`REDIS_HOST_PORT`, `WORKBENCH_HOST_PORT`) and recreate the containers.
+`REDIS_HOST_PORT`) and recreate the containers.
 
 ## Settings and secrets
 
@@ -126,10 +121,9 @@ Each module file under `addons/` sets `config_overrides.database_url` to
 receives only its own database address. `env/settings.example.json` shows the
 shape of the settings file; the real file is generated.
 
-The four secrets live only in the two generated files: the PostgreSQL
-password, the Redis password, the signing key (`JWT_SECRET`, at least 32
-bytes) and `WMS_SESSION_KEY`, which the workbench will use to seal its
-session cookie. `scripts/generate_env.py` prints none of them. After editing
+The three secrets live only in the two generated files: the PostgreSQL
+password, the Redis password and the signing key (`JWT_SECRET`, at least 32
+bytes). `scripts/generate_env.py` prints none of them. After editing
 `.env`, run `make init FORCE=1`: the secrets already in `.env` are kept
 (PostgreSQL keeps the first password in its data directory) and the settings
 file is rewritten.
@@ -186,5 +180,4 @@ The engine's PostgreSQL tests take `TEST_DATABASE_URL` after the migration ran.
 | `postgres/init/` | Creates the databases `wme` and `wmi` on first start |
 | `scripts/` | `generate_env.py`, `gateway_app.py`, `json_settings.py`, `merge_addon_routes.py` |
 | `secrets/` | The deploy key for the private framework repositories (gitignored) |
-| `workbench/` | The Dockerfile of the workbench image |
 | `logs/` | Supervisor and gateway logs |

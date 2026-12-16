@@ -7,8 +7,7 @@ GATEWAY_HOST_PORT ?= 8000
 ADMIN_EMAIL ?=
 ADMIN_DISPLAY_NAME ?=
 
-.PHONY: init build up down logs ps health migrate-engine bootstrap-admin \
-        workbench-up clean
+.PHONY: init build up down logs ps health migrate-engine bootstrap-admin clean
 
 # Write .env and env/settings.local.json from .env.example with random secrets.
 # FORCE=1 rewrites an existing .env, keeping the secrets it already holds.
@@ -53,11 +52,7 @@ bootstrap-admin:
 		python /app/identity/scripts/bootstrap_platform_admin.py \
 		--email "$(ADMIN_EMAIL)" --display-name "$(ADMIN_DISPLAY_NAME)"
 
-# Build and start the workbench on port 3000 (compose profile workbench)
-workbench-up:
-	docker compose --profile workbench up -d --build workbench
-
 # Stop everything, including the optional services, and drop the volumes
 clean:
-	docker compose --profile ops --profile workbench down -v
+	docker compose --profile ops down -v
 	docker image prune -f

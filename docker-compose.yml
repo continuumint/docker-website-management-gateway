@@ -11,7 +11,9 @@
 #   redis           (always on)  one-time codes and sign-in state.
 #   engine-migrate  (profile ops)        one run of the engine's Alembic
 #                                         migrations; exits when done.
-#   workbench       (profile workbench)  the Next.js workbench on port 3000.
+#
+# The workbench runs on the host (or a separate deployment), not in this
+# compose. It is intentionally absent.
 #
 # Two generated files hold the settings and the secrets, both ignored by git:
 # .env (compose variables and the secrets) and env/settings.local.json (the
@@ -160,34 +162,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    logging: *default-logging
-
-  # The workbench's own folder is the build context; the Dockerfile lives in
-  # this project so that folder stays unchanged.
-  workbench:
-    profiles: ["workbench"]
-    build:
-      context: ${WORKBENCH_SRC:-../website_management_workbench}
-      dockerfile: ${WORKBENCH_DOCKERFILE:-../docker-website-management-gateway/workbench/Dockerfile}
-    image: ${WORKBENCH_IMAGE:-website-management-workbench:local}
-    container_name: ${WORKBENCH_CONTAINER_NAME:-website-management-workbench}
-    environment:
-      # The gateway as seen from the compose network.
-      WMS_GATEWAY_URL: http://gateway:8000
-      # Read by the workbench once its session store lands (plan section 11.2).
-      WMS_SESSION_KEY: ${WMS_SESSION_KEY:?set WMS_SESSION_KEY in .env}
-    ports:
-      - "${WORKBENCH_HOST_PORT:-3000}:3000"
-    depends_on:
-      gateway:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 20s
-    restart: unless-stopped
     logging: *default-logging
 
 volumes:

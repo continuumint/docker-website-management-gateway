@@ -15,6 +15,13 @@ databases and a Redis 7 instance.
 The workbench runs on the host (dev server) or in a separate deployment,
 not in this compose.
 
+The gateway also serves the A2A and MCP protocols, just as the banyanos
+gateway does. `a2a_protocol_plugin` and `mcp_protocol_plugin` are installed
+from `requirements-silvaengine.txt`; their routes are registered by
+`addons/a2a_protocol_plugin.yaml` and `addons/mcp_protocol_plugin.yaml`.
+The A2A plugin sends tasks to OMP by default (`A2A_AI_AGENT_TYPE=omp` in
+`.env`); set `OMP_API_URL` and `OMP_SECRET_KEY` there.
+
 The gateway image installs the SilvaEngine framework packages over SSH from
 the private `ideabosque` GitHub org (see "Private repositories" below) and the
 third-party dependencies from PyPI. The two modules are mounted read-only into

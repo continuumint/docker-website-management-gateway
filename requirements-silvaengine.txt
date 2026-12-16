@@ -2,16 +2,18 @@
 # (see README, "Private repositories"). Installed with --no-deps after
 # requirements.txt: their metadata declares packages unavailable on PyPI.
 #
-# Subset taken from the eleven packages docker-banyanos-gateway installs:
-# the union of silvaengine_* deps in website_management_engine/pyproject.toml
-# and website_management_identity_engine/pyproject.toml, plus
-# silvaengine_gateway itself and silvaengine_daemon (gateway pyproject).
-# mcp_*, a2a_*, ai_* are not imported by this stack and are not included.
+# The same eleven packages docker-banyanos-gateway installs: the eight the
+# engine and the identity module need, the A2A and MCP protocol plugins
+# (a2a_protocol_plugin, mcp_protocol_plugin), and the MCP client the MCP
+# plugin imports (mcp_http_client).
 git+ssh://git@github.com/ideabosque/silvaengine_constants.git@main#egg=silvaengine_constants
 git+ssh://git@github.com/ideabosque/silvaengine_utility.git@main#egg=silvaengine_utility
 git+ssh://git@github.com/ideabosque/silvaengine_dynamodb_base.git@main#egg=silvaengine_dynamodb_base
 git+ssh://git@github.com/ideabosque/silvaengine_definitions.git@main#egg=silvaengine_definitions
 git+ssh://git@github.com/ideabosque/silvaengine_connections.git@main#egg=silvaengine_connections
 git+ssh://git@github.com/ideabosque/silvaengine_base.git@main#egg=silvaengine_base
+git+ssh://git@github.com/ideabosque/mcp_http_client.git@main#egg=mcp_http_client
 git+ssh://git@github.com/ideabosque/silvaengine_gateway.git@main#egg=silvaengine_gateway
 git+ssh://git@github.com/ideabosque/silvaengine_daemon.git@main#egg=silvaengine_daemon
+git+ssh://git@github.com/ideabosque/mcp_protocol_plugin.git@main#egg=mcp_protocol_plugin
+git+ssh://git@github.com/ideabosque/a2a_protocol_plugin.git@main#egg=a2a_protocol_plugin

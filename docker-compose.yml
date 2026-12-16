@@ -20,14 +20,12 @@
 # gateway settings, read by scripts/gateway_app.py). Run scripts/generate_env.py
 # (make init) before the first start.
 #
-# A2A agent support: the platform runs an A2A (agent-to-agent) gateway
-# module alongside the website management modules. The A2A agent's reference
-# compose project is C:/Users/bibo7/gitrepo/docker-a2a-gateway. When the
-# A2A agent module is built and its package path is exported (A2A_SRC),
-# uncomment the `a2a-gateway` service at the bottom of this file and add
-# `${A2A_SRC}/a2a_gateway/a2a_gateway:/app/modules/a2a_gateway:ro` to the
-# gateway service's volumes. No entry is added today because the A2A agent
-# module is not yet integrated.
+# A2A and MCP protocol plugins: the gateway serves the A2A and MCP
+# protocols through a2a_protocol_plugin and mcp_protocol_plugin, just as
+# docker-banyanos-gateway does. The two plugin packages are installed from
+# requirements-silvaengine.txt; their routes are registered by the two
+# addon files under ./addons/. The A2A plugin sends tasks to OMP by
+# default; configure OMP_API_URL / OMP_SECRET_KEY in .env.
 # =============================================================================
 
 x-logging: &default-logging
@@ -167,15 +165,3 @@ services:
 volumes:
   postgres-data:
   redis-data:
-
-# When the A2A agent module is integrated, uncomment this service and add
-# the bind mount to the gateway service above (see the A2A agent note in
-# the header).
-#
-#   a2a-gateway:
-#     image: ${A2A_IMAGE:-docker-a2a-gateway-a2a-gateway:latest}
-#     profiles: [a2a]
-#     volumes:
-#       - ${A2A_SRC:-../a2a_gateway}/a2a_gateway/a2a_gateway:/app/modules/a2a_gateway:ro
-#     environment:
-#       A2A_GATEWAY_HOST_PORT: ${A2A_GATEWAY_HOST_PORT:-3299}

@@ -11,10 +11,16 @@ docker compose restart gateway
 
 ## Files
 
-| File | Module | Route |
+| File | Module | Route(s) |
 |---|---|---|
 | `website_management_engine.yaml` | The engine (`website_management_engine`) | `POST /{endpoint_id}/website_management_graphql` |
 | `website_management_identity_engine.yaml` | The identity module (`website_management_identity_engine`) | `POST /{endpoint_id}/identity_graphql` |
+| `a2a_protocol_plugin.yaml` | A2A protocol plugin (`a2a_protocol_plugin`) | GraphQL, JSON-RPC 2.0, SSE, agent card under `/{endpoint_id}/a2a*` |
+| `mcp_protocol_plugin.yaml` | MCP protocol plugin (`mcp_protocol_plugin`) | GraphQL, JSON-RPC, SSE, background, task status under `/{endpoint_id}/mcp*`, `/{endpoint_id}/sse` |
+
+The two platform modules set `auth_bridge: identity`. The two protocol plugin
+files are taken unchanged from `docker-banyanos-gateway` and `docker-a2a-gateway`;
+they use the gateway's native token check (`auth: true`, no bridge).
 
 Both files set `auth_bridge: identity`. `scripts/gateway_app.py` registers that
 label in the gateway before the application is built; without the entry the

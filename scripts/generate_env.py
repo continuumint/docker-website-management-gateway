@@ -156,6 +156,10 @@ def build_settings(env: dict[str, str]) -> dict:
         "wmi_database_url": f"{base}/{IDENTITY_DATABASE}",
         "jwt_secret": env["JWT_SECRET"],
         "jwt_config": dict(JWT_CONFIG),
+        # The A2A protocol plugin reads this key (with or without the A2A_
+        # prefix) from the setting dict. Default to "omp" when the operator
+        # left the .env line blank, matching the docker-banyanos-gateway choice.
+        "a2a_ai_agent_type": (env.get("A2A_AI_AGENT_TYPE", "").strip() or "omp"),
         "redis": {
             "host": REDIS_HOST,
             "port": REDIS_PORT,

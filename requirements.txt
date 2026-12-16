@@ -59,3 +59,11 @@ requests>=2.31
 
 # ── Engine schema migrations (the engine-migrate service) ───────────────────
 alembic>=1.10
+
+# ── A2A / MCP protocol plugins (mcp_http_client, mcp_protocol_plugin,
+#    a2a_protocol_plugin) installed from requirements-silvaengine.txt with
+#    --no-deps. These third-party deps are the union of what the two
+#    plugins actually import. Versions match docker-banyanos-gateway. ──
+mcp>=2.0,<3.0
+aiohttp>=3.9
+a2a-sdk[http-server]>=1.0.0,<2

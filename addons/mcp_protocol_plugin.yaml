@@ -1,11 +1,4 @@
-# MCP Protocol Plugin — MCP JSON-RPC over REST/SSE, plus a GraphQL admin
-# surface (functions, modules, settings). Runs on the protocol-neutral
-# silvaengine_daemon substrate. One of this gateway's two originally-baked-in
-# modules, moved here for consistency now that all modules (core or addon)
-# follow the same drop-in pattern — see README.md.
-#
-# Replaces the former mcp_daemon_engine module (split into silvaengine_daemon
-# + mcp_protocol_plugin upstream).
+# MCP routes expose JSON-RPC, event streams, background tasks and administration.
 
 name: mcp_protocol_plugin
 package: mcp_protocol_plugin

@@ -19,7 +19,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import base64
 import json
 import re
 import secrets
@@ -42,9 +41,7 @@ DEFAULT_POSTGRES_USER = "wme"
 ENGINE_DATABASE = "wme"
 IDENTITY_DATABASE = "wmi"
 
-# 32 random bytes as hex: long enough for the signing key (at least 32 bytes),
-# and hex never needs escaping inside a URL. The workbench seals its session
-# cookie with the base64 form (plan section 11.2).
+# Hex keeps the generated credentials safe to embed in connection URLs.
 GENERATED = {
     "POSTGRES_PASSWORD": lambda: secrets.token_hex(32),
     "REDIS_PASSWORD": lambda: secrets.token_hex(32),
@@ -52,9 +49,7 @@ GENERATED = {
     "OMP_SECRET_KEY": lambda: secrets.token_hex(32),
 }
 
-#: The identity project's local harness port. The dev server default is 3199;
-#: the generator warns when it fills that default so the host knows the value
-#: is a guess the identity module will read it.
+# Match the identity dev server's default port.
 WMI_GATEWAY_HOST_PORT_DEFAULT = "3199"
 WMI_GATEWAY_HOST_PORT_WARNING = (
     "WARNING: using default WMI_GATEWAY_HOST_PORT=3199. "
@@ -82,8 +77,8 @@ def parse_env(text: str) -> dict[str, str]:
     return values
 
 
-def render_env(template: str, existing: dict[str, str]) -> tuple[str, int]:
-    """Render .env from the template, keeping every value already set in .env."""
+def render_env(template: str, existing: dict[str, str]) -> tuple[str, int, bool]:
+    """Return the rendered file, new secret count and port warning flag."""
     fresh = 0
     values: dict[str, str] = {}
     for var in GENERATED:
@@ -94,9 +89,6 @@ def render_env(template: str, existing: dict[str, str]) -> tuple[str, int]:
             values[var] = GENERATED[var]()
             fresh += 1
 
-    # Non-secret default that is filled in when the user did not set it.
-    # A warning is printed when the default is used so the host knows the
-    # value was a guess, not a deliberate choice.
     default_port_warn = False
     wmi_port = existing.get("WMI_GATEWAY_HOST_PORT", "").strip()
     if wmi_port:
@@ -142,7 +134,7 @@ def render_env(template: str, existing: dict[str, str]) -> tuple[str, int]:
 
 
 def build_settings(env: dict[str, str]) -> dict:
-    """The gateway setting the mounted JSON holds (see env/settings.example.json)."""
+    """Build the gateway settings shown in env/settings.example.json."""
     user = env.get("POSTGRES_USER", "").strip() or DEFAULT_POSTGRES_USER
     password = quote_plus(env["POSTGRES_PASSWORD"], safe="")
     redis_password = env["REDIS_PASSWORD"]

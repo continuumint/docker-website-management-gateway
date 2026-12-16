@@ -1,11 +1,6 @@
-# SilvaEngine framework packages installed over SSH from pinned branches
-# (see README, "Private repositories"). Installed with --no-deps after
-# requirements.txt: their metadata declares packages unavailable on PyPI.
-#
-# The same eleven packages docker-banyanos-gateway installs: the eight the
-# engine and the identity module need, the A2A and MCP protocol plugins
-# (a2a_protocol_plugin, mcp_protocol_plugin), and the MCP client the MCP
-# plugin imports (mcp_http_client).
+# Private framework packages, protocol plugins and MCP client.
+# The build reads each repository's main branch over SSH. Install with
+# --no-deps after requirements.txt because some dependencies are private.
 git+ssh://git@github.com/ideabosque/silvaengine_constants.git@main#egg=silvaengine_constants
 git+ssh://git@github.com/ideabosque/silvaengine_utility.git@main#egg=silvaengine_utility
 git+ssh://git@github.com/ideabosque/silvaengine_dynamodb_base.git@main#egg=silvaengine_dynamodb_base

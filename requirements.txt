@@ -1,16 +1,8 @@
 # =============================================================================
 # Website Management gateway — third-party PyPI dependencies of the image
 # =============================================================================
-# Composition (the banyanos bindmount rule, narrowed to this stack):
-#   ① Runtime union from the two module pyproject.toml files
-#     (website_management_engine, website_management_identity_engine)
-#   ② Gateway increment from silvaengine_gateway/pyproject.toml
-#   ③ Deduplicated. No silvaengine_* framework packages here; those are
-#     installed from requirements-silvaengine.txt over SSH.
-#
-# The two modules are mounted read-only into /app/modules and added to
-# PYTHONPATH by docker-compose.yml. The framework packages are pip-installed
-# from a deploy-keyed SSH clone (see Dockerfile, "Private repositories").
+# These packages support the gateway, mounted modules and protocol plugins.
+# The build installs private dependencies from requirements-silvaengine.txt.
 # =============================================================================
 
 # ── FastAPI stack (gateway serving) ───────────────────────────────────────

@@ -1,47 +1,36 @@
-# Addon modules (drop-in)
+# Gateway routes
 
-One `*.yaml` file per gateway module. At container start `scripts/merge_addon_routes.py`
-merges every file in this folder into `data/_addons_generated.yaml`, which
-`../routes.yaml` includes, so adding a module means adding a file here and
-restarting the gateway: no image rebuild and no change to `routes.yaml`.
+Prefix each path with `/{endpoint_id}`. For the two Website Management
+GraphQL routes, send the tenant ID in the `Part-Id` header.
 
-```bash
-docker compose restart gateway
-```
-
-## Files
-
-| File | Module | Route(s) |
+| Manifest | Routes | Authentication |
 |---|---|---|
-| `website_management_engine.yaml` | The engine (`website_management_engine`) | `POST /{endpoint_id}/website_management_graphql` |
-| `website_management_identity_engine.yaml` | The identity module (`website_management_identity_engine`) | `POST /{endpoint_id}/identity_graphql` |
-| `a2a_protocol_plugin.yaml` | A2A protocol plugin (`a2a_protocol_plugin`) | GraphQL, JSON-RPC 2.0, SSE, agent card under `/{endpoint_id}/a2a*` |
-| `mcp_protocol_plugin.yaml` | MCP protocol plugin (`mcp_protocol_plugin`) | GraphQL, JSON-RPC, SSE, background, task status under `/{endpoint_id}/mcp*`, `/{endpoint_id}/sse` |
+| [Engine](website_management_engine.yaml) | `POST /website_management_graphql` | The identity bridge checks the session. The route requires a token. |
+| [Identity](website_management_identity_engine.yaml) | `POST /identity_graphql` | The identity bridge decides which operations can run anonymously, including sign-in. |
+| [A2A](a2a_protocol_plugin.yaml) | `/a2a`, `/a2a_core_graphql`, `/a2a_sse`, `/.well-known/agent-card.json` | The agent card is public. All other routes use the gateway's token check. |
+| [MCP](mcp_protocol_plugin.yaml) | `/mcp`, `/mcp_daemon_graphql`, `/sse`, `/mcp_async_execute`, `/mcp_async/status/{task_id}`, `/admin/cache`, `/admin/cache/refresh`, `/mcp_info` | All routes use the gateway's token check. |
 
-The two platform modules set `auth_bridge: identity`. The two protocol plugin
-files are taken unchanged from `docker-banyanos-gateway` and `docker-a2a-gateway`;
-they use the gateway's native token check (`auth: true`, no bridge).
+[The app factory](../scripts/gateway_app.py) registers `auth_bridge: identity`
+for the engine and identity modules. Each manifest maps `database_url` to
+its own setting through `config_overrides`. The engine uses
+`{setting:wme_database_url}` and identity uses `{setting:wmi_database_url}`.
 
-Both files set `auth_bridge: identity`. `scripts/gateway_app.py` registers that
-label in the gateway before the application is built; without the entry the
-gateway logs `auth_bridge 'identity' has no registered middleware` and the
-modules fall back to the gateway's signature-only token check.
+## Add or change a route
 
-Each file's `config_overrides` maps `database_url` to its own key of the shared
-settings file (`wme_database_url` for the engine, `wmi_database_url` for the
-identity module). A `{setting:KEY}` value is resolved by the gateway against
-the settings dictionary at start.
+1. Make the package importable in the container. The gateway mounts the
+   platform packages under `/app/modules` and installs the protocol plugins
+   when it builds the image.
+2. Add a `.yaml` or `.yml` file here with a module mapping or a list of
+   mappings. To disable a file, prefix its name with `_` or rename it to
+   `module.yaml.disabled`. A file named `module.disabled.yaml` still loads.
+3. For manifest-only changes, run `docker compose restart gateway` from the
+   [gateway directory](../README.md). Rebuild for new image dependencies
+   or recreate the container for new mounts.
+4. Check `docker compose logs gateway` for the loaded module names and
+   `logs/gateway.log` for `Config initialized`. A module can fail while
+   the gateway health check still passes.
 
-## Rules for file names
-
-- `*.yaml` and `*.yml` are loaded; files starting with `_`, ending in
-  `.example`, `.disabled` or `.bak`, are not.
-- The module's package must be importable in the container: its source folder
-  is mounted and listed on `PYTHONPATH` in `docker-compose.yml`.
-
-## A module that fails to initialize
-
-The gateway logs `Module '<name>': Config.initialize() failed: ...` as a
-warning and continues serving the other modules, so a healthy gateway does not
-prove a module started. Look for `Module '<name>': Config initialized` in
-`logs/gateway.log`.
+At startup, [the merge script](../scripts/merge_addon_routes.py) loads the
+files in filename order and writes `/app/data/_addons_generated.yaml`.
+[routes.yaml](../routes.yaml) includes that generated list. Make changes in
+the source manifests so they survive the next restart.

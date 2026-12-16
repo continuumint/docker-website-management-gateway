@@ -1,6 +1,4 @@
-# Only what the Dockerfile copies is sent to the build; the generated
-# settings, the logs and everything inside secrets/ except the deploy key
-# stay out of the build context.
+# Compose supplies the SSH key separately as a build secret.
 **
 !Dockerfile
 !requirements.txt
@@ -11,6 +9,3 @@
 !scripts/
 scripts/__pycache__
 *.pyc
-secrets/*
-!secrets/.gitkeep
-!secrets/silvaengine_deploy_key

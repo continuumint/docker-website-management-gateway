@@ -1,14 +1,8 @@
-"""App factory for the unmodified SilvaEngine gateway, configured from JSON.
+"""Configure SilvaEngine for Website Management.
 
-The gateway's own ``create_app_from_env`` builds its setting from environment
-variables only. This factory builds that base from ``settings.yaml`` and the
-environment, overlays the JSON file named by ``SETTING_JSON_FILE`` (the Banyan
-mechanism), registers the identity module's authorizer bridge in the gateway's
-``_AUTH_BRIDGES`` and returns the application from ``create_app``.
-
-The bridge entry is added here and not in the gateway source because
-``_AUTH_BRIDGES`` is the only place ``create_app`` resolves an ``auth_bridge``
-label to middleware, and the gateway source tree is mounted read-only.
+Register the identity bridge before the gateway resolves the route manifest.
+Load the gateway defaults, merge the mounted JSON settings and apply the
+gateway's environment overrides last.
 """
 
 import logging

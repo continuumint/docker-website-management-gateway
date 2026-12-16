@@ -1,32 +1,11 @@
-# =============================================================================
-# Website Management gateway — the SilvaEngine gateway hosting the engine and
-# the identity module, with PostgreSQL and Redis
-# =============================================================================
-# Services:
-#   gateway         (always on)  the gateway; its two modules come from
-#                                ./addons/ and their source folders are
-#                                mounted under /app/modules.
-#   postgres        (always on)  one instance, two databases: wme (engine) and
-#                                wmi (identity module).
-#   redis           (always on)  one-time codes and sign-in state.
-#   engine-migrate  (profile ops)        one run of the engine's Alembic
-#                                         migrations; exits when done.
-#
-# The workbench runs on the host (or a separate deployment), not in this
-# compose. It is intentionally absent.
-#
-# Two generated files hold the settings and the secrets, both ignored by git:
-# .env (compose variables and the secrets) and env/settings.local.json (the
-# gateway settings, read by scripts/gateway_app.py). Run scripts/generate_env.py
-# (make init) before the first start.
-#
-# A2A and MCP protocol plugins: the gateway serves the A2A and MCP
-# protocols through a2a_protocol_plugin and mcp_protocol_plugin, just as
-# docker-banyanos-gateway does. The two plugin packages are installed from
-# requirements-silvaengine.txt; their routes are registered by the two
-# addon files under ./addons/. The A2A plugin sends tasks to OMP by
-# default; configure OMP_API_URL / OMP_SECRET_KEY in .env.
-# =============================================================================
+# Website Management runs the gateway, PostgreSQL (wme and wmi) and Redis.
+# The ops profile runs engine migrations. The omp profile adds the A2A agent.
+# Run the workbench separately. See README.md for first-time setup.
+
+x-gateway-build: &gateway-build
+  context: .
+  secrets:
+    - silvaengine_deploy_key
 
 x-logging: &default-logging
   driver: json-file
@@ -36,8 +15,7 @@ x-logging: &default-logging
 
 services:
   gateway:
-    build:
-      context: .
+    build: *gateway-build
     image: ${GATEWAY_IMAGE:-website-management-gateway:local}
     container_name: ${GATEWAY_CONTAINER_NAME:-website-management-gateway}
     env_file:
@@ -45,6 +23,7 @@ services:
     environment:
       - PYTHONUNBUFFERED=1
       - PYTHONDONTWRITEBYTECODE=1
+      - OMP_MODEL=${OMP_COMPAT_MODEL:+compat/}${OMP_COMPAT_MODEL:-}
       # The app factory reads the settings from this mounted file.
       - SETTING_JSON_FILE=/app/env/settings.local.json
       # Only the local modules: the framework is pip-installed, not on this
@@ -69,12 +48,24 @@ services:
         read_only: true
         bind:
           create_host_path: false
-      # Local modules under /app/modules (the banyanos pattern: the gateway
-      # scans a single directory whose immediate children are the module
-      # packages). Each repo's package lives one directory below the repo
-      # root (same name), so the bind source is the inner package directory.
-      - ${WM_SRC:-${WORKSPACE:-../www/projects}}/website_management_engine/website_management_engine:/app/modules/website_management_engine:ro
-      - ${WM_SRC:-${WORKSPACE:-../www/projects}}/website_management_identity_engine/website_management_identity_engine:/app/modules/website_management_identity_engine:ro
+      - type: bind
+        source: ${WM_SRC:-${WORKSPACE:-../www/projects}}/website_management_engine/website_management_engine
+        target: /app/modules/website_management_engine
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${WM_SRC:-${WORKSPACE:-../www/projects}}/website_management_identity_engine/website_management_identity_engine
+        target: /app/modules/website_management_identity_engine
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${WM_SRC:-${WORKSPACE:-../www/projects}}/website_management_identity_engine/scripts/bootstrap_platform_admin.py
+        target: /app/identity/scripts/bootstrap_platform_admin.py
+        read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       postgres:
         condition: service_healthy
@@ -140,21 +131,21 @@ services:
   # after the first start (make migrate-engine).
   engine-migrate:
     image: ${GATEWAY_IMAGE:-website-management-gateway:local}
-    build:
-      context: .
+    build: *gateway-build
     profiles: ["ops"]
     environment:
       # env.py of the migration reads DATABASE_URL; the table prefix is the
       # engine's default (wme_), the same one the gateway module runs with.
       DATABASE_URL: postgresql://${POSTGRES_USER:-wme}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/wme
       PYTHONDONTWRITEBYTECODE: "1"
-      PYTHONPATH: /app/modules
-    # Migration runs in its own container with the engine repo root mounted
-    # (alembic.ini sits at <repo>/migration, sibling to the package, not
-    # inside it). PYTHONPATH=/app/eng-src makes `import
-    # website_management_engine` resolve to the package directory inside.
+      PYTHONPATH: /app/eng-src
     volumes:
-      - ${WM_SRC:-${WORKSPACE:-../www/projects}}/website_management_engine:/app/eng-src:ro
+      - type: bind
+        source: ${WM_SRC:-${WORKSPACE:-../www/projects}}/website_management_engine
+        target: /app/eng-src
+        read_only: true
+        bind:
+          create_host_path: false
     working_dir: /app/eng-src/migration
     command: ["python", "-m", "alembic", "-c", "alembic.ini", "upgrade", "head"]
     depends_on:
@@ -176,8 +167,6 @@ services:
         OMP_VERSION: ${OMP_VERSION:-18.18.2}
     container_name: ${OMP_CONTAINER_NAME:-website-management-omp}
     profiles: ["omp"]
-    env_file:
-      - .env
     ports:
       - "${OMP_PORT:-3310}:3310"
     volumes:
@@ -188,7 +177,8 @@ services:
       - AGENT_DIALECT=omp
       - OMP_SIDECAR_SECRET_KEY=${OMP_SECRET_KEY}
       - OMP_PORT=3310
-      - OMP_SIDE_MODEL=${OMP_SIDE_MODEL:-}
+      - OMP_CWD=${OMP_CWD:-/workspace}
+      - OMP_SIDE_MODEL=${OMP_COMPAT_MODEL:+compat/}${OMP_COMPAT_MODEL:-}
       - OMP_SIDE_THINKING=${OMP_SIDE_THINKING:-}
       - OMP_SIDE_TOOLS=${OMP_SIDE_TOOLS:-}
       - OMP_SIDE_EXTRA_ARGS=${OMP_SIDE_EXTRA_ARGS:-}
@@ -197,7 +187,7 @@ services:
       - OMP_SIDE_MAX_COST=${OMP_SIDE_MAX_COST:-}
       - OMP_COMPAT_BASE_URL=${OMP_COMPAT_BASE_URL:-${OPENAI_COMPAT_BASE_URL:-}}
       - OMP_COMPAT_API_KEY=${OMP_COMPAT_API_KEY:-${OPENAI_COMPAT_API_KEY:-}}
-      - OMP_COMPAT_MODEL=${OMP_COMPAT_MODEL:-${OPENAI_COMPAT_MODEL:-}}
+      - OMP_COMPAT_MODEL=${OMP_COMPAT_MODEL:-}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - OPENAI_API_KEY=${OPENAI_COMPAT_API_KEY:-${OPENAI_API_KEY:-}}
       - OPENAI_BASE_URL=${OPENAI_COMPAT_BASE_URL:-${OPENAI_BASE_URL:-}}
@@ -209,6 +199,10 @@ services:
       retries: 3
       start_period: 20s
     logging: *default-logging
+
+secrets:
+  silvaengine_deploy_key:
+    file: ./secrets/silvaengine_deploy_key
 
 volumes:
   postgres-data:

@@ -73,8 +73,8 @@ services:
       # scans a single directory whose immediate children are the module
       # packages). Each repo's package lives one directory below the repo
       # root (same name), so the bind source is the inner package directory.
-      - ${WME_SRC:-../website_management_engine}/website_management_engine:/app/modules/website_management_engine:ro
-      - ${WMI_SRC:-../website_management_identity_engine}/website_management_identity_engine:/app/modules/website_management_identity_engine:ro
+      - ${WM_SRC:-${WORKSPACE:-../www/projects}}/website_management_engine/website_management_engine:/app/modules/website_management_engine:ro
+      - ${WM_SRC:-${WORKSPACE:-../www/projects}}/website_management_identity_engine/website_management_identity_engine:/app/modules/website_management_identity_engine:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -154,7 +154,7 @@ services:
     # inside it). PYTHONPATH=/app/eng-src makes `import
     # website_management_engine` resolve to the package directory inside.
     volumes:
-      - ${WME_SRC:-../website_management_engine}:/app/eng-src:ro
+      - ${WM_SRC:-${WORKSPACE:-../www/projects}}/website_management_engine:/app/eng-src:ro
     working_dir: /app/eng-src/migration
     command: ["python", "-m", "alembic", "-c", "alembic.ini", "upgrade", "head"]
     depends_on:

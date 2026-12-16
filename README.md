@@ -114,6 +114,15 @@ network access to `github.com`.
 Change a host port in `.env` (`GATEWAY_HOST_PORT`, `POSTGRES_HOST_PORT`,
 `REDIS_HOST_PORT`) and recreate the containers.
 
+## Workspace
+
+Both website management projects sit under one workspace folder, exposed as
+`WM_SRC` (a single SRC variable) and reachable as
+`${WORKSPACE}/website_management_engine` and
+`${WORKSPACE}/website_management_identity_engine`. The default is
+`../www/projects`, matching the banyanos workspace layout. Override either
+variable in `.env` to move the workspace.
+
 ## Settings and secrets
 
 `scripts/gateway_app.py` is the application the gateway process runs. It loads

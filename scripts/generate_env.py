@@ -2,7 +2,7 @@
 """Create .env and env/settings.local.json for this deployment.
 
 .env is rendered from .env.example. The four secrets (POSTGRES_PASSWORD,
-REDIS_PASSWORD, JWT_SECRET and WMS_SESSION_KEY) get random values; every other
+REDIS_PASSWORD, JWT_SECRET and OMP_SECRET_KEY) get random values; every other
 variable keeps its template value. env/settings.local.json, the file the
 gateway reads, is then written from the values in .env, so the two files
 cannot disagree. Both files are ignored by git.
@@ -49,7 +49,7 @@ GENERATED = {
     "POSTGRES_PASSWORD": lambda: secrets.token_hex(32),
     "REDIS_PASSWORD": lambda: secrets.token_hex(32),
     "JWT_SECRET": lambda: secrets.token_hex(32),
-    "WMS_SESSION_KEY": lambda: base64.b64encode(secrets.token_bytes(32)).decode(),
+    "OMP_SECRET_KEY": lambda: secrets.token_hex(32),
 }
 
 #: The identity project's local harness port. The dev server default is 3199;

@@ -162,6 +162,56 @@ services:
         condition: service_healthy
     logging: *default-logging
 
+  # OMP sidecar — the coding agent the A2A plugin bridges to (oh-my-pi).
+  # Built from docker-a2a-gateway/pi/ with AGENT_DIALECT=omp. The sidecar
+  # listens on 3310; the gateway reaches it at http://omp:3310. Enabled via
+  # the `omp` compose profile. OMP_SECRET_KEY (shared with the gateway) is
+  # the X-Secret-Key both sides authenticate with.
+  omp:
+    build:
+      context: ../../docker-a2a-gateway/pi
+      dockerfile: Dockerfile
+      args:
+        AGENT_DIALECT: omp
+        OMP_VERSION: ${OMP_VERSION:-18.18.2}
+    container_name: ${OMP_CONTAINER_NAME:-website-management-omp}
+    profiles: ["omp"]
+    env_file:
+      - .env
+    ports:
+      - "${OMP_PORT:-3310}:3310"
+    volumes:
+      - ${OMP_WORKSPACE_FOLDER:-./www/omp-workspace}:/workspace
+      - ${OMP_DATA_FOLDER:-omp-data}:/data
+      - ${OMP_AGENT_DIR_FOLDER:-omp-agent}:/root/.omp/agent
+    environment:
+      - AGENT_DIALECT=omp
+      - OMP_SIDECAR_SECRET_KEY=${OMP_SECRET_KEY}
+      - OMP_PORT=3310
+      - OMP_SIDE_MODEL=${OMP_SIDE_MODEL:-}
+      - OMP_SIDE_THINKING=${OMP_SIDE_THINKING:-}
+      - OMP_SIDE_TOOLS=${OMP_SIDE_TOOLS:-}
+      - OMP_SIDE_EXTRA_ARGS=${OMP_SIDE_EXTRA_ARGS:-}
+      - OMP_SIDE_APPROVAL_MODE=${OMP_SIDE_APPROVAL_MODE:-always-ask}
+      - OMP_SIDE_NO_LSP=${OMP_SIDE_NO_LSP:-1}
+      - OMP_SIDE_MAX_COST=${OMP_SIDE_MAX_COST:-}
+      - OMP_COMPAT_BASE_URL=${OMP_COMPAT_BASE_URL:-${OPENAI_COMPAT_BASE_URL:-}}
+      - OMP_COMPAT_API_KEY=${OMP_COMPAT_API_KEY:-${OPENAI_COMPAT_API_KEY:-}}
+      - OMP_COMPAT_MODEL=${OMP_COMPAT_MODEL:-${OPENAI_COMPAT_MODEL:-}}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_COMPAT_API_KEY:-${OPENAI_API_KEY:-}}
+      - OPENAI_BASE_URL=${OPENAI_COMPAT_BASE_URL:-${OPENAI_BASE_URL:-}}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/pi-healthcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    logging: *default-logging
+
 volumes:
   postgres-data:
   redis-data:
+  omp-data:
+  omp-agent:

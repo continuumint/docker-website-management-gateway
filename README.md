@@ -22,6 +22,12 @@ from `requirements-silvaengine.txt`; their routes are registered by
 The A2A plugin sends tasks to OMP by default (`A2A_AI_AGENT_TYPE=omp` in
 `.env`); set `OMP_API_URL` and `OMP_SECRET_KEY` there.
 
+The OMP agent itself runs as a sidecar service under the `omp` compose
+profile (`docker compose --profile omp up -d`). The sidecar image is built
+from `docker-a2a-gateway/pi/` with `AGENT_DIALECT=omp`; the gateway reaches
+it at `http://omp:3310`. `OMP_SECRET_KEY` is shared between the gateway and
+the sidecar (the sidecar authenticates requests with it as `X-Secret-Key`).
+
 The gateway image installs the SilvaEngine framework packages over SSH from
 the private `ideabosque` GitHub org (see "Private repositories" below) and the
 third-party dependencies from PyPI. The two modules are mounted read-only into

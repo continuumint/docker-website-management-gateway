@@ -1,0 +1,186 @@
+# =============================================================================
+# Website Management gateway — the SilvaEngine gateway hosting the engine and
+# the identity module, with PostgreSQL and Redis
+# =============================================================================
+# Services:
+#   gateway         (always on)  the gateway; its two modules come from
+#                                ./addons/ and their source folders are
+#                                mounted under /app/modules.
+#   postgres        (always on)  one instance, two databases: wme (engine) and
+#                                wmi (identity module).
+#   redis           (always on)  one-time codes and sign-in state.
+#   engine-migrate  (profile ops)        one run of the engine's Alembic
+#                                         migrations; exits when done.
+#   workbench       (profile workbench)  the Next.js workbench on port 3000.
+#
+# Two generated files hold the settings and the secrets, both ignored by git:
+# .env (compose variables and the secrets) and env/settings.local.json (the
+# gateway settings, read by scripts/gateway_app.py). Run scripts/generate_env.py
+# (make init) before the first start.
+# =============================================================================
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  gateway:
+    build:
+      context: .
+    image: ${GATEWAY_IMAGE:-website-management-gateway:local}
+    container_name: ${GATEWAY_CONTAINER_NAME:-website-management-gateway}
+    env_file:
+      - .env
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PYTHONDONTWRITEBYTECODE=1
+      # The app factory reads the settings from this mounted file.
+      - SETTING_JSON_FILE=/app/env/settings.local.json
+      # Only the local modules: the framework is pip-installed, not on this
+      # path. PYTHONPATH must list the directory that holds the mounted module
+      # folders, not the folders themselves.
+      - PYTHONPATH=/app/modules
+      # The identity project's own variables, so scripts/bootstrap_platform_admin.py
+      # (make bootstrap-admin) finds the same database, signing key and Redis
+      # inside this container as the module does.
+      - WMI_DATABASE_URL=postgresql://${POSTGRES_USER:-wme}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/wmi
+      - WMI_JWT_SECRET=${JWT_SECRET:?set JWT_SECRET in .env}
+      - WMI_REDIS_URL=redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379/0
+    ports:
+      - "${GATEWAY_HOST_PORT:-8000}:8000"
+    volumes:
+      - ./logs:/var/log/supervisor
+      - ./routes.yaml:/app/routes.yaml:ro
+      - ./addons:/app/addons:ro
+      - type: bind
+        source: ./env/settings.local.json
+        target: /app/env/settings.local.json
+        read_only: true
+        bind:
+          create_host_path: false
+      # Local modules under /app/modules (the banyanos pattern: the gateway
+      # scans a single directory whose immediate children are the module
+      # packages). Each repo's package lives one directory below the repo
+      # root (same name), so the bind source is the inner package directory.
+      - ${WME_SRC:-../website_management_engine}/website_management_engine:/app/modules/website_management_engine:ro
+      - ${WMI_SRC:-../website_management_identity_engine}/website_management_identity_engine:/app/modules/website_management_identity_engine:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      # /health is public (no token).
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    logging: *default-logging
+
+  postgres:
+    image: postgres:${POSTGRES_VERSION:-16}
+    container_name: ${POSTGRES_CONTAINER_NAME:-website-management-postgres}
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-wme}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      # The engine's database; the init script adds wmi for the identity module.
+      POSTGRES_DB: wme
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # TCP, not the default socket: during first init the image runs a
+      # temporary server on the socket only, which pg_isready would accept.
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    logging: *default-logging
+
+  redis:
+    image: redis:${REDIS_VERSION:-7}
+    container_name: ${REDIS_CONTAINER_NAME:-website-management-redis}
+    ports:
+      - "${REDIS_HOST_PORT:-6399}:6379"
+    command: redis-server --requirepass ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env} --appendonly yes
+    environment:
+      # redis-cli reads REDISCLI_AUTH natively, which keeps the password out of
+      # the health check command
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    logging: *default-logging
+
+  # The engine creates its schema with Alembic, not at startup: run this once
+  # after the first start (make migrate-engine).
+  engine-migrate:
+    image: ${GATEWAY_IMAGE:-website-management-gateway:local}
+    build:
+      context: .
+    profiles: ["ops"]
+    environment:
+      # env.py of the migration reads DATABASE_URL; the table prefix is the
+      # engine's default (wme_), the same one the gateway module runs with.
+      DATABASE_URL: postgresql://${POSTGRES_USER:-wme}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/wme
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONPATH: /app/modules
+    # Migration runs in its own container with the engine repo root mounted
+    # (alembic.ini sits at <repo>/migration, sibling to the package, not
+    # inside it). PYTHONPATH=/app/eng-src makes `import
+    # website_management_engine` resolve to the package directory inside.
+    volumes:
+      - ${WME_SRC:-../website_management_engine}:/app/eng-src:ro
+    working_dir: /app/eng-src/migration
+    command: ["python", "-m", "alembic", "-c", "alembic.ini", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging: *default-logging
+
+  # The workbench's own folder is the build context; the Dockerfile lives in
+  # this project so that folder stays unchanged.
+  workbench:
+    profiles: ["workbench"]
+    build:
+      context: ${WORKBENCH_SRC:-../website_management_workbench}
+      dockerfile: ${WORKBENCH_DOCKERFILE:-../docker-website-management-gateway/workbench/Dockerfile}
+    image: ${WORKBENCH_IMAGE:-website-management-workbench:local}
+    container_name: ${WORKBENCH_CONTAINER_NAME:-website-management-workbench}
+    environment:
+      # The gateway as seen from the compose network.
+      WMS_GATEWAY_URL: http://gateway:8000
+      # Read by the workbench once its session store lands (plan section 11.2).
+      WMS_SESSION_KEY: ${WMS_SESSION_KEY:?set WMS_SESSION_KEY in .env}
+    ports:
+      - "${WORKBENCH_HOST_PORT:-3000}:3000"
+    depends_on:
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+    logging: *default-logging
+
+volumes:
+  postgres-data:
+  redis-data:

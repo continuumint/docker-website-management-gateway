@@ -1,0 +1,21 @@
+# initialize_tables creates the eleven tables and seeds the platform role when
+# the database is new; the statements are idempotent, so every later start
+# repeats them without effect. The route needs no gateway user dependency
+# (auth: false): the bridge decides access, and the anonymous sign-in
+# operations must pass without a token.
+name: website_management_identity_engine
+package: website_management_identity_engine
+transport: graphql
+auth_bridge: identity
+config_class: "website_management_identity_engine.handlers.config:Config"
+config_init_style: kwargs
+invoker_class_name: IdentityEngine
+config_overrides:
+  database_url: "{setting:wmi_database_url}"
+  initialize_tables: true
+routes:
+  - path: "/{endpoint_id}/identity_graphql"
+    handler_type: graphql
+    dispatch: "website_management_identity_engine.main:dispatch_graphql"
+    methods: ["POST"]
+    auth: false

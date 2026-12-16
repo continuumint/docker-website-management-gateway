@@ -1,0 +1,15 @@
+# Secrets and the generated settings — never commit
+.env
+# The gateway settings written by scripts/generate_env.py (database password,
+# signing key, Redis password)
+env/*.local.json
+env/*.json.bak
+# Deploy key for the private framework repositories (id_ed25519 reads from
+# this folder during the image build; the key is never committed)
+secrets/*
+!secrets/.gitkeep
+# Runtime state
+logs/*
+!logs/.gitkeep
+__pycache__/
+*.pyc

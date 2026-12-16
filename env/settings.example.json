@@ -1,0 +1,18 @@
+{
+  "db_backend": "postgresql",
+  "jwt_config": {
+    "access_token_ttl_minutes": 60,
+    "algorithm": "HS256",
+    "audience": "website-management-graphql",
+    "issuer": "website-management"
+  },
+  "jwt_secret": "example-only-generate-env-writes-the-real-signing-key",
+  "redis": {
+    "db": 0,
+    "host": "redis",
+    "password": "example-only-generate-env-writes-the-real-redis-password",
+    "port": 6379
+  },
+  "wme_database_url": "postgresql+psycopg2://wme:example-only@postgres:5432/wme",
+  "wmi_database_url": "postgresql+psycopg2://wme:example-only@postgres:5432/wmi"
+}

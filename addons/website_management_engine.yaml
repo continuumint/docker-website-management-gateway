@@ -1,0 +1,20 @@
+# database_url names the engine's own database through a key of the shared
+# settings file, so the identity module's database never reaches this module.
+# auth_bridge sends every request through the identity module's token checker
+# first: the engine's own checks trust the claims the gateway injects, and only
+# that checker refuses a signed-out session.
+name: website_management_engine
+package: website_management_engine
+transport: graphql
+auth_bridge: identity
+config_class: "website_management_engine.handlers.config:Config"
+config_init_style: dict
+invoker_class_name: WebsiteManagementEngine
+config_overrides:
+  database_url: "{setting:wme_database_url}"
+routes:
+  - path: "/{endpoint_id}/website_management_graphql"
+    handler_type: graphql
+    dispatch: "website_management_engine.main:dispatch_graphql"
+    methods: ["POST"]
+    auth: true

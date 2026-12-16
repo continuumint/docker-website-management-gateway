@@ -1,0 +1,16 @@
+# Only what the Dockerfile copies is sent to the build; the generated
+# settings, the logs and everything inside secrets/ except the deploy key
+# stay out of the build context.
+**
+!Dockerfile
+!requirements.txt
+!requirements-silvaengine.txt
+!routes.yaml
+!supervisord.conf
+!docker-entrypoint.sh
+!scripts/
+scripts/__pycache__
+*.pyc
+secrets/*
+!secrets/.gitkeep
+!secrets/silvaengine_deploy_key

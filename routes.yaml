@@ -1,0 +1,19 @@
+# =============================================================================
+# SilvaEngine Gateway — route manifest of the Website Management platform
+# =============================================================================
+# This file is a loader: every module is a file under ./addons/, merged at
+# container start by scripts/merge_addon_routes.py into the one file the
+# include line below names. Adding or removing a module changes only
+# ./addons/; this file stays as it is.
+#
+# The gateway finds this file through GATEWAY_ROUTES_CONFIG_PATH=/app/routes.yaml
+# (set in the Dockerfile). docker-compose.yml mounts ./routes.yaml over the
+# copy baked into the image, so a change on the host needs only a restart.
+#
+# handler_type: graphql | rest | sse | background | task_status | websocket
+# Paths carry only {endpoint_id}; the tenant partition id is supplied by the
+# "Part-Id" request header. The gateway builds partition_key = "{endpoint_id}#{Part-Id}".
+# =============================================================================
+
+modules:
+  - !include data/_addons_generated.yaml

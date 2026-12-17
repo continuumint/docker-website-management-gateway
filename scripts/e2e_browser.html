@@ -19,7 +19,7 @@
 <body>
 <h1>Identity Engine — Live E2E Harness</h1>
 <div id="config">
-  Gateway <b id="gw"></b> &middot; Route <b id="rt"></b> &middot; Admin <b id="em"></b>
+  Gateway <b id="gw"></b> &middot; Route <b id="rt"></b> &middot; Admin <b id="em"></b> &middot; Browser <b id="br"></b>
 </div>
 <button id="run">Run all 9 checks</button>
 <pre id="log"></pre>
@@ -33,6 +33,9 @@ const PASSWORD   = "EndToEnd-Test-Pass-2026!";
 document.getElementById("gw").textContent = window.location.origin;
 document.getElementById("rt").textContent = ROUTE;
 document.getElementById("em").textContent = EMAIL;
+document.getElementById("br").textContent = (navigator.userAgentData && navigator.userAgentData.brands
+  ? navigator.userAgentData.brands.map(b => b.brand + " " + b.version).join(", ")
+  : navigator.userAgent);
 
 const logEl = document.getElementById("log");
 function log(line, cls) {

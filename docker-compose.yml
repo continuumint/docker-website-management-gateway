@@ -170,7 +170,7 @@ services:
     ports:
       - "${OMP_PORT:-3310}:3310"
     volumes:
-      - ${OMP_WORKSPACE_FOLDER:-./www/omp-workspace}:/workspace
+      - ${OMP_WORKSPACE_FOLDER:-./www}:/workspace
       - ${OMP_DATA_FOLDER:-omp-data}:/data
       - ${OMP_AGENT_DIR_FOLDER:-omp-agent}:/root/.omp/agent
     environment:

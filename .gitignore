@@ -11,5 +11,7 @@ secrets/*
 # Runtime state
 logs/*
 !logs/.gitkeep
+www/*
+!www/.gitkeep
 __pycache__/
 *.pyc

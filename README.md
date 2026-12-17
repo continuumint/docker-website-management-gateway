@@ -49,8 +49,8 @@ continuumint/
 
 For a shared workspace, keep `WM_SRC=${PROJECTS_FOLDER}` and set
 `PROJECTS_FOLDER` to the directory containing both projects. The template
-defaults to `../www/projects`. Changing `WM_SRC` alone leaves the optional
-agent's writable workspace separate from the source mounts.
+defaults to `../www/projects`. The optional agent uses the gateway's `www/`
+directory as its writable workspace.
 
 If any host ports are busy, change `GATEWAY_HOST_PORT`, `POSTGRES_HOST_PORT`,
 `REDIS_HOST_PORT` or `OMP_PORT` in `.env`. Container addresses stay the same.
@@ -125,9 +125,9 @@ agent tasks, start the `omp` profile or configure an external OMP service.
 
 The bundled service builds from `../../docker-a2a-gateway/pi/`. Check out
 `docker-a2a-gateway` beside `continuumint` and configure the provider
-credentials and model your agent uses. **OMP can write to
-`OMP_WORKSPACE_FOLDER`**, which defaults to `${PROJECTS_FOLDER}`. Choose a folder
-that excludes private keys and gateway secrets.
+credentials and model your agent uses. Compose mounts `./www` at `/workspace`
+inside the sidecar. OMP can write to this directory. Set
+`OMP_WORKSPACE_FOLDER` in `.env` to use a different host directory.
 
 ```sh
 docker compose --profile omp up -d --build omp

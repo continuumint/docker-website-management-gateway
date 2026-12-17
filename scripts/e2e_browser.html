@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Identity Engine — Live E2E Harness</title>
+<style>
+  body { font: 14px/1.4 ui-monospace, Menlo, Consolas, monospace; padding: 16px; background: #0d1117; color: #c9d1d9; }
+  h1 { font-size: 18px; margin: 0 0 8px; color: #f0f6fc; }
+  #config { color: #8b949e; margin-bottom: 12px; font-size: 12px; }
+  #config b { color: #c9d1d9; }
+  #run { background: #238636; color: white; border: 0; padding: 8px 16px; border-radius: 6px; font: inherit; cursor: pointer; }
+  #run:disabled { background: #30363d; cursor: default; }
+  #log { background: #161b22; border: 1px solid #30363d; border-radius: 6px; padding: 12px; max-height: 70vh; overflow: auto; white-space: pre-wrap; }
+  .ok  { color: #3fb950; }
+  .bad { color: #f85149; }
+  .hdr { color: #d29922; }
+</style>
+</head>
+<body>
+<h1>Identity Engine — Live E2E Harness</h1>
+<div id="config">
+  Gateway <b id="gw"></b> &middot; Route <b id="rt"></b> &middot; Admin <b id="em"></b>
+</div>
+<button id="run">Run all 9 checks</button>
+<pre id="log"></pre>
+
+<script>
+const ROUTE      = "/wmi-local/identity_graphql";
+const PART_ID    = "2602cde9-476e-4a55-acd9-664dbcddcd0b";
+const EMAIL      = "e2e-admin@example.test";
+const PASSWORD   = "EndToEnd-Test-Pass-2026!";
+
+document.getElementById("gw").textContent = window.location.origin;
+document.getElementById("rt").textContent = ROUTE;
+document.getElementById("em").textContent = EMAIL;
+
+const logEl = document.getElementById("log");
+function log(line, cls) {
+  const span = document.createElement("span");
+  if (cls) span.className = cls;
+  span.textContent = line + "\n";
+  logEl.appendChild(span);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+async function gql(query, variables, headers) {
+  const r = await fetch(ROUTE, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Part-Id": PART_ID, ...(headers || {}) },
+    body: JSON.stringify({ query, variables: variables || {} }),
+  });
+  const text = await r.text();
+  let body; try { body = JSON.parse(text); } catch { body = { _raw: text }; }
+  return { status: r.status, body };
+}
+
+async function run() {
+  document.getElementById("run").disabled = true;
+  log("=== Identity Engine Live E2E (browser-driven) ===", "hdr");
+  let ok = 0, bad = 0;
+
+  function check(name, passed, detail) {
+    const tag = passed ? "ok " : "BAD";
+    const cls = passed ? "ok" : "bad";
+    log(`[${tag}] ${name}` + (detail ? ` — ${detail}` : ""), cls);
+    if (passed) ok++; else bad++;
+  }
+
+  // 1. Gateway /health
+  try {
+    const r = await fetch("/health");
+    check("I-GATEWAY-HEALTH  /health → 200", r.status === 200, `status=${r.status}`);
+  } catch (e) { check("I-GATEWAY-HEALTH  /health → 200", false, String(e)); }
+
+  // 2. Anonymous me returns null
+  try {
+    const r = await gql("query { me { id email } }");
+    const me = r.body && r.body.data && r.body.data.me;
+    check("I-ANON-ME-NULL   me without token returns null", me === null, `me=${JSON.stringify(me)}`);
+  } catch (e) { check("I-ANON-ME-NULL   me without token returns null", false, String(e)); }
+
+  // 3. AUTH-01: bad password refused
+  try {
+    const r = await gql(
+      `mutation L($i: AuthLoginInput!) { login(input: $i) { authToken } }`,
+      { i: { email: EMAIL, password: "wrong-password-1234" } },
+    );
+    const hasErr = !!(r.body && r.body.errors && r.body.errors.length);
+    check("I-AUTH-01        bad password refused", hasErr, `errors=${hasErr}`);
+  } catch (e) { check("I-AUTH-01        bad password refused", false, String(e)); }
+
+  // Unlock the admin
+  try {
+    const u = await fetch("/admin/unlock", { method: "POST" });
+    const j = await u.json().catch(() => ({}));
+    log(`(unlock: ${u.status} ${JSON.stringify(j).slice(0, 80)})`, "hdr");
+  } catch (e) { log(`(unlock failed: ${e})`, "hdr"); }
+
+  // 4. AUTH-01: valid sign-in returns a token
+  let token = null, userId = null, roles = null;
+  try {
+    const r = await gql(
+      `mutation L($i: AuthLoginInput!) { login(input: $i) { authToken user { id email roles } } }`,
+      { i: { email: EMAIL, password: PASSWORD } },
+    );
+    token = r.body && r.body.data && r.body.data.login && r.body.data.login.authToken;
+    userId = r.body && r.body.data && r.body.data.login && r.body.data.login.user && r.body.data.login.user.id;
+    roles  = r.body && r.body.data && r.body.data.login && r.body.data.login.user && r.body.data.login.user.roles;
+    const hasToken = !!token;
+    check("I-AUTH-01        valid sign-in returns a token", hasToken, `tokenLen=${token ? token.length : 0}`);
+  } catch (e) { check("I-AUTH-01        valid sign-in returns a token", false, String(e)); }
+
+  // 5. CTX-01: token round-trips
+  try {
+    const r = await gql(`query { me { id email } }`, {}, { "Authorization": "Bearer " + token });
+    const me = r.body && r.body.data && r.body.data.me;
+    check("I-CTX-01         me with token returns the same account",
+          me && me.id === userId, `meId=${me && me.id}, loginId=${userId}`);
+  } catch (e) { check("I-CTX-01         me with token returns the same account", false, String(e)); }
+
+  // 6. ADM-01: platform admin role present
+  try {
+    const hasRole = Array.isArray(roles) && roles.indexOf("platform:super_admin") >= 0;
+    check("I-ADM-01         login response carries platform:super_admin",
+          hasRole, `roles=${JSON.stringify(roles)}`);
+  } catch (e) { check("I-ADM-01         login response carries platform:super_admin", false, String(e)); }
+
+  // 7. SESS-01: logout completes
+  try {
+    const r = await gql(
+      `mutation L($k: ID!) { logout(idempotencyKey: $k) }`,
+      { k: "browser-e2e-" + Date.now() },
+      { "Authorization": "Bearer " + token },
+    );
+    const ok = r.body && r.body.data && r.body.data.logout === true;
+    check("I-SESS-01        logout completes", ok, `logout=${JSON.stringify(r.body && r.body.data)}`);
+  } catch (e) { check("I-SESS-01        logout completes", false, String(e)); }
+
+  // 8. SESS-01 follow-up: same token is now invalid
+  try {
+    const r = await gql(`query { me { id } }`, {}, { "Authorization": "Bearer " + token });
+    const me = r.body && r.body.data && r.body.data.me;
+    const rejected = (me === null || me === undefined) || r.status === 401 || r.status === 403;
+    check("I-SESS-01        same token fails after logout",
+          rejected, `status=${r.status} me=${JSON.stringify(me)}`);
+  } catch (e) { check("I-SESS-01        same token fails after logout", false, String(e)); }
+
+  log("", "");
+  log(`=== ${ok}/${ok + bad} checks passed ===`, bad === 0 ? "ok" : "bad");
+  document.getElementById("run").disabled = false;
+}
+
+document.getElementById("run").addEventListener("click", run);
+</script>
+</body>
+</html>

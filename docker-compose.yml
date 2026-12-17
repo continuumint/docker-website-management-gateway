@@ -49,19 +49,19 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: ${WM_SRC:-${WORKSPACE:-../www/projects}}/website_management_engine/website_management_engine
+        source: ${WM_SRC:-${PROJECTS_FOLDER:-../www/projects}}/website_management_engine/website_management_engine
         target: /app/modules/website_management_engine
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: ${WM_SRC:-${WORKSPACE:-../www/projects}}/website_management_identity_engine/website_management_identity_engine
+        source: ${WM_SRC:-${PROJECTS_FOLDER:-../www/projects}}/website_management_identity_engine/website_management_identity_engine
         target: /app/modules/website_management_identity_engine
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: ${WM_SRC:-${WORKSPACE:-../www/projects}}/website_management_identity_engine/scripts/bootstrap_platform_admin.py
+        source: ${WM_SRC:-${PROJECTS_FOLDER:-../www/projects}}/website_management_identity_engine/scripts/bootstrap_platform_admin.py
         target: /app/identity/scripts/bootstrap_platform_admin.py
         read_only: true
         bind:
@@ -141,7 +141,7 @@ services:
       PYTHONPATH: /app/eng-src
     volumes:
       - type: bind
-        source: ${WM_SRC:-${WORKSPACE:-../www/projects}}/website_management_engine
+        source: ${WM_SRC:-${PROJECTS_FOLDER:-../www/projects}}/website_management_engine
         target: /app/eng-src
         read_only: true
         bind:

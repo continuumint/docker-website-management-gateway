@@ -180,3 +180,81 @@ variables in your test shell before running pytest.
 |---|---|---|
 | `website_management_identity_engine` | `WMI_DATABASE_URL` for `wmi`, `WMI_REDIS_URL` for Redis database `0`, and `WMI_JWT_SECRET` from `JWT_SECRET` | `python -m pytest website_management_identity_engine/tests -q` |
 | `website_management_engine` | `TEST_DATABASE_URL` for the migrated `wme` database | `python -m pytest website_management_engine/tests -q` |
+## Development plan reference
+
+This repository has no `DEVELOPMENT_PLAN.md`; this README is the deployment
+plan. The subsections below map the deployment to the per-project plans under
+`docs/DEVELOPMENT_PLAN.md` in the sibling repositories.
+
+### Architecture position
+
+The gateway is the only service the workbench and the public site reach. It
+hosts four modules through the SilvaEngine manifest loader, runs two
+PostgreSQL databases (`wme` for the engine, `wmi` for identity) and one Redis
+for sign-in state. Each module declares its own routes in a manifest under
+[addons/](addons/); the engine and identity routes trust only the session
+bridge shipped inside the identity project
+(`website_management_identity_engine.gateway_bridge:IdentityAuthorizerBridge`,
+registered in [scripts/gateway_app.py](scripts/gateway_app.py)).
+
+| Concern | Where it lives here | Where the owning project plans it |
+|---|---|---|
+| Route manifest loading | [routes.yaml](routes.yaml) → [scripts/merge_addon_routes.py](scripts/merge_addon_routes.py) → `/app/data/_addons_generated.yaml` | Each module's `…/docs/DEVELOPMENT_PLAN.md` §"Architecture" |
+| App factory, settings load, bridge registration | [scripts/gateway_app.py](scripts/gateway_app.py), [scripts/json_settings.py](scripts/json_settings.py) | `website_management_identity_engine/docs/DEVELOPMENT_PLAN.md` §7 (token checking), §9 (settings) |
+| Two databases on one PostgreSQL server | `postgres/init/`, [docker-compose.yml](docker-compose.yml) `wme`/`wmi` | Engine §4 (persistence), identity §5 (tables) |
+| OMP agent sidecar (optional `omp` profile) | `omp` service, [docker-compose.yml](docker-compose.yml) | `website_management_agent_system/docs/DEVELOPMENT_PLAN.md` |
+| Workbench — runs separately, never in this Compose stack | Not in this repository | `website_management_workbench/docs/DEVELOPMENT_PLAN.md` |
+
+### Plan sections that reference this deployment
+
+| Project plan | Section | What it asks of this deployment |
+|---|---|---|
+| `website_management_identity_engine/docs/DEVELOPMENT_PLAN.md` | §13 Owner steps before live use (step 1) | Follow [this README](README.md); confirm `IdentityAuthorizerBridge` is registered for both the identity and engine routes in [addons/](addons/); stop on signature-only fallback. Cross-links: the identity manifest, the engine manifest |
+| `website_management_identity_engine/docs/DEVELOPMENT_PLAN.md` | §11.1 (Engine changes) — gated by phase X-1 | The engine must trust the gateway-injected principal and refuse signed-out sessions through the same identity bridge. X-1 completes when the engine suite passes with `auth_bridge: identity` active on `/website_management_graphql` (see the phase table in identity §8) |
+| `website_management_identity_engine/docs/DEVELOPMENT_PLAN.md` | §11.2 (Workbench sign-in) — gated by phase X-2 | The workbench reaches this gateway at `WMS_IDENTITY_URL` and `WMS_ENGINE_URL` (env names changed from the earlier single `WMS_GATEWAY_URL`) |
+| `website_management_identity_engine/docs/DEVELOPMENT_PLAN.md` | §11.3 (Workbench admin screens) — gated by phase X-3 | Administration mutations go through `/…/identity_graphql` and `/…/website_management_graphql` with `Part-Id` set |
+| `website_management_identity_engine/docs/DEVELOPMENT_PLAN.md` | §12 Verification, scenario X-4 | Repeat the gateway token/revocation scenarios on this stack before live use |
+| `website_management_engine/docs/DEVELOPMENT_PLAN.md` | §3 Architecture, §10 Operations | Engine plans its own gateway registration (`wme`, `website_management_graphql`) — this repository is the deployment that hosts it |
+| `website_management_workbench/docs/DEVELOPMENT_PLAN.md` | §3 Stack (§3 request architecture), §12 Validation | Workbench is the signed-in consumer of the two module routes; no direct link back to this README |
+
+`website_management_identity_engine/docs/DEVELOPMENT_PLAN.md` §11.2/X-2 and
+§11.3/X-3 are the two sections the workbench plan inherits from its
+sign-in/admin work; the workbench plan itself does not link to this README.
+
+### Addon manifests in `addons/`
+
+Each `.yaml` under [addons/](addons/) is a SilvaEngine module manifest. The
+entrypoint merges them in filename order at container start
+([docker-entrypoint.sh](docker-entrypoint.sh) →
+[scripts/merge_addon_routes.py](scripts/merge_addon_routes.py)); a container
+restart is enough for manifest-only edits
+([addons/README.md](addons/README.md)).
+
+| Manifest | Module / transport | Routes declared | Authorization |
+|---|---|---|---|
+| [addons/website_management_engine.yaml](addons/website_management_engine.yaml) | `website_management_engine`, `graphql` | `POST /{endpoint_id}/website_management_graphql` | `auth_bridge: identity`; the engine trusts the claims the bridge injects |
+| [addons/website_management_identity_engine.yaml](addons/website_management_identity_engine.yaml) | `website_management_identity_engine`, `graphql` | `POST /{endpoint_id}/identity_graphql` | `auth_bridge: identity`; `auth: false` so anonymous sign-in passes; `initialize_tables: true` re-seeds on start |
+| [addons/a2a_protocol_plugin.yaml](addons/a2a_protocol_plugin.yaml) | `a2a_protocol_plugin`, `hybrid` | `/a2a` (JSON-RPC), `/a2a_core_graphql`, `/a2a_sse` (GET + POST), `/.well-known/agent-card.json` | Agent card is public; every other route uses the gateway's token check; starts the A2A scheduler via `on_startup` |
+| [addons/mcp_protocol_plugin.yaml](addons/mcp_protocol_plugin.yaml) | `mcp_protocol_plugin`, `hybrid` | `/mcp` (JSON-RPC), `/mcp_daemon_graphql`, `/sse` (GET + POST), `/mcp_async_execute`, `/mcp_async/status/{task_id}`, `/admin/cache`, `/admin/cache/refresh`, `/mcp_info` | All routes use the gateway's token check; explicit `exception_handlers` map daemon errors to 400/401/429/500 |
+
+The two Website Management manifests also declare
+`config_overrides: database_url` mapped to the shared settings keys
+`wme_database_url` and `wmi_database_url` so the modules never see each
+other's database.
+
+### Configuration drifts to watch
+
+| Moving part | Current value | What breaks if it drifts |
+|---|---|---|
+| [supervisord.conf](supervisord.conf) `PYTHONPATH` order | `/usr/local/lib/python3.12:/usr/local/lib/python3.12/site-packages:/app/modules` — framework paths listed before the modules dir. This is set inside the `environment=` line of `[program:website-management-gateway]`, which **overrides** the simpler `PYTHONPATH=/app/modules` that [docker-compose.yml](docker-compose.yml) passes to the container | Dropping the `site-packages` segment makes the pip-installed `silvaengine_gateway` unreachable; dropping `/app/modules` hides the two mounted module packages; replacing the supervisord line with only the compose value leaves the same final state, but only because the compose value still lists `/app/modules` |
+| `A2A_AI_AGENT_TYPE` default | `.env.example` says `omp`; [scripts/generate_env.py](scripts/generate_env.py) falls back to `"omp"` when the variable is blank, so the generated `env/settings.local.json` still gets `a2a_ai_agent_type: "omp"` | Editing only the manifest comment or `.env.example` does not change the effective default — the generator is the single source. An external agent is configured by writing a non-empty value, not by removing this one |
+| `env/settings.local.json` | Regenerated by [scripts/generate_env.py](scripts/generate_env.py) (4 secrets + the settings shape in [env/settings.example.json](env/settings.example.json)); `--force` preserves existing nonempty secrets | Hand-edited values survive until the next `--force`; both this file and `.env` are ignored by Git ([.gitignore](.gitignore)), so a fresh clone has neither |
+| [docker-compose.yml](docker-compose.yml) `engine-migrate` `PYTHONPATH` | `/app/eng-src` (the bind-mounted engine project root, with the migration package as `working_dir`) | Setting this to the gateway's own `/app/modules` breaks Alembic because the migration tree is not under `/app/modules` |
+| `WM_SRC` vs `PROJECTS_FOLDER` in `.env` | [scripts/generate_env.py](scripts/generate_env.py) and `.env.example` set `WM_SRC=${PROJECTS_FOLDER}`; compose falls back `WM_SRC → PROJECTS_FOLDER → ../www/projects` | Removing `WM_SRC` from `.env` while `PROJECTS_FOLDER` is also unset silently mounts `../www/projects`, which does not exist in this repository layout |
+| The OMP sidecar build context | `../../docker-a2a-gateway/pi/` in [docker-compose.yml](docker-compose.yml) — a sibling repository outside `continuumint` | Renaming or moving `docker-a2a-gateway` breaks the `omp` profile build; the sidecar is optional and the gateway works without it |
+| `secrets/silvaengine_deploy_key` | Required (`required=true`) by the Docker BuildKit mount that installs [requirements-silvaengine.txt](requirements-silvaengine.txt) | The image build fails without it; rotated keys need a rebuild (the key is mounted only during `pip install`) |
+| Identity `initialize_tables: true` | Declared in [addons/website_management_identity_engine.yaml](addons/website_management_identity_engine.yaml) | Flipping it to `false` leaves a fresh `wmi` database without tables or the seeded platform role; the statements are idempotent so leaving it on is safe |
+
+The engine module's Alembic revisions are *not* applied at startup — run
+`docker compose --profile ops run --rm engine-migrate` after pulling a new
+image (see "Build, start and migrate" above).

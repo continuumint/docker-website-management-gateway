@@ -1,8 +1,8 @@
 # Website Management gateway
 
-The SilvaEngine gateway serves the Website Management engine, identity module,
-and A2A and MCP plugins. PostgreSQL hosts two databases on one server. Redis
-stores sign-in state and one-time codes. Run the workbench separately.
+This folder packages the platform's backend as a Compose stack. The gateway serves the Website Engine, the Identity module, and the A2A and MCP plugins. PostgreSQL holds one database for each of the two modules, and Redis holds sign-in state and one-time codes. The Workbench runs separately.
+
+**Use this setup for local work only.** See [Before you expose this stack](#before-you-expose-this-stack) for what has to change first.
 
 | Service | When it runs | Default host address | Container address |
 |---|---|---|---|
@@ -14,27 +14,25 @@ stores sign-in state and one-time codes. Run the workbench separately.
 
 ## First start
 
-Run the commands from `docker-website-management-gateway/`. You need Docker
-with Compose v2 or later and BuildKit, Python 3.10 or later, and SSH access
-to the private repositories in [requirements-silvaengine.txt](requirements-silvaengine.txt).
-The [Makefile](Makefile) provides optional shortcuts.
+You need:
+
+- Docker with Compose v2 or later and BuildKit
+- Python 3.10 or later
+- SSH access to the private repositories in [requirements-silvaengine.txt](requirements-silvaengine.txt)
+
+Run every command from `docker-website-management-gateway/`. The [Makefile](#make-shortcuts) has optional shortcuts.
 
 ### 1. Configure the build and source paths
 
-Place a read-only SSH private key authorized for all the listed repositories
-at `secrets/silvaengine_deploy_key`. The build downloads public packages
-from PyPI and clones private packages over SSH from GitHub. Compose mounts the key only
-during the private dependency installation. Keep the key out of Git.
+Save a read-only SSH private key that can read all the listed repositories as `secrets/silvaengine_deploy_key`. The build uses it only while installing the private packages, and it does not stay in the image. Git ignores the file; keep it that way.
 
-Generate the local configuration once. If `.env` already exists, skip this
-command and review the paths before regenerating the settings.
+Generate the local configuration once. If `.env` already exists, skip this command.
 
 ```sh
 python scripts/generate_env.py
 ```
 
-**For this repository, set `WM_SRC=..` in `.env`.** The gateway expects the
-parent of both projects, relative to the Compose file.
+**Then set `WM_SRC=..` in `.env`.** It names the folder that contains both Python projects, relative to the Compose file. The template's default, `../www/projects`, does not exist in a clean clone.
 
 ```text
 continuumint/
@@ -47,14 +45,9 @@ continuumint/
     └── website_management_identity_engine/
 ```
 
-For a shared workspace, keep `WM_SRC=${PROJECTS_FOLDER}` and set
-`PROJECTS_FOLDER` to the directory containing both projects. The template
-defaults to `../www/projects`. The optional agent uses the gateway's `www/`
-directory as its writable workspace.
+If your projects live elsewhere, keep `WM_SRC=${PROJECTS_FOLDER}` and set `PROJECTS_FOLDER` to the folder that contains both.
 
-If any host ports are busy, change `GATEWAY_HOST_PORT`, `POSTGRES_HOST_PORT`,
-`REDIS_HOST_PORT` or `OMP_PORT` in `.env`. Container addresses stay the same.
-Keep each assignment on its own line without inline comments.
+If a host port is busy, change `GATEWAY_HOST_PORT`, `POSTGRES_HOST_PORT`, `REDIS_HOST_PORT` or `OMP_PORT` in `.env`. Container addresses stay the same. Keep each assignment on its own line, without a trailing comment.
 
 ### 2. Build, start and migrate
 
@@ -67,34 +60,38 @@ docker compose ps
 docker compose --profile ops run --rm engine-migrate
 ```
 
-On first startup, PostgreSQL creates `wme` for the engine and `wmi` for
-identity. Both use the `POSTGRES_USER` role, which defaults to `wme`.
-Identity initializes its tables and seeds the platform role at startup.
-Run `engine-migrate` again whenever the engine adds Alembic revisions.
+The first command rewrites `.env` and the gateway settings together, so they agree. It keeps the secrets you already have.
+
+On first start, PostgreSQL creates two databases, both owned by `POSTGRES_USER` (default `wme`):
+
+| Database | Used by | How its tables are created |
+|---|---|---|
+| `wme` | Website Engine | Only by `engine-migrate`. Run it again whenever the Engine adds a migration. |
+| `wmi` | Identity | At startup, together with the platform administrator role |
 
 ### 3. Verify startup
 
-Open `http://localhost:8000/health` using the configured host port, or check
-the gateway from inside the container.
+Open `http://localhost:8000/health`, using your host port if you changed it. You can also check from inside the container:
 
 ```sh
 docker compose exec -T gateway curl -fsS http://localhost:8000/health
 ```
 
-**Check `logs/gateway.log` even if `/health` returns 200.** The gateway can
-continue serving requests when a module fails to initialize. In the latest
-startup logs, look for `Config initialized` for each of the four modules in
-the [route guide](addons/README.md). Investigate `Config.initialize() failed`
-or `auth_bridge 'identity' has no registered middleware` before proceeding.
+**A 200 from `/health` does not mean every module started.** Check the latest startup in `logs/gateway.log` as well:
+
+| Log text | Meaning |
+|---|---|
+| `Config initialized`, once for each of the four modules in the [route guide](addons/README.md) | Ready |
+| `Config.initialize() failed` | A module did not start. Fix this before continuing. |
+| `auth_bridge 'identity' has no registered middleware` | Session checks are not active. **Stop; do not use the stack.** |
 
 ### 4. Create the first platform administrator
 
-Use a password with at least 12 characters, an uppercase letter, a digit and
-a symbol. Replace the sample email and display name. The bootstrap script
-reads `WMI_ADMIN_PASSWORD` from the environment and exits with code `1`
-without changing data if an active platform administrator already exists.
+Choose a password with at least 12 characters, including an uppercase letter, a digit and a symbol. Replace the sample email and display name. The script reads the password from `WMI_ADMIN_PASSWORD`, so it never appears on a command line.
 
-In PowerShell 7, run the following commands.
+If an active platform administrator already exists, the script changes nothing and exits with code `1`.
+
+In PowerShell 7:
 
 ```powershell
 $env:WMI_ADMIN_PASSWORD = Read-Host "Admin password" -MaskInput
@@ -105,7 +102,7 @@ try {
 }
 ```
 
-In Bash, use a subshell to limit the password's lifetime.
+In Bash, where the parentheses keep the password out of your main shell:
 
 ```bash
 (
@@ -120,141 +117,91 @@ In Bash, use a subshell to limit the password's lifetime.
 
 ## Run the optional OMP agent
 
-The A2A plugin selects OMP by default (`A2A_AI_AGENT_TYPE=omp`). To process
-agent tasks, start the `omp` profile or configure an external OMP service.
+The A2A plugin sends agent tasks to OMP by default (`A2A_AI_AGENT_TYPE=omp`). It needs either the bundled service or an external one. The rest of the stack works without it.
 
-The bundled service builds from `../../docker-a2a-gateway/pi/`. Check out
-`docker-a2a-gateway` beside `continuumint` and configure the provider
-credentials and model your agent uses. Compose mounts `./www` at `/workspace`
-inside the sidecar. OMP can write to this directory. Set
-`OMP_WORKSPACE_FOLDER` in `.env` to use a different host directory.
+The bundled service builds from `../../docker-a2a-gateway/pi/`, so check out `docker-a2a-gateway` beside `continuumint` first. Then set your provider's credentials and model in `.env`.
+
+> The agent can write to the folder mounted at `/workspace`, which is `./www` by default. To use another folder, set `OMP_WORKSPACE_FOLDER`. Do not point it at anything you cannot afford to have changed.
 
 ```sh
 docker compose --profile omp up -d --build omp
 docker compose --profile omp ps
 ```
 
-The gateway calls `http://omp:3310` with `OMP_SECRET_KEY` in the `X-Secret-Key`
-header. Compose passes that key to the sidecar as `OMP_SIDECAR_SECRET_KEY`.
-For an external service, set `OMP_API_URL` to an address reachable from
-the gateway container and match `OMP_SECRET_KEY` to that service. The bundled
-sidecar receives only the variables listed under `omp.environment` in
-[docker-compose.yml](docker-compose.yml). Add any extra provider variables
-there explicitly.
+**Use an external service.** Set `OMP_API_URL` to an address the gateway container can reach, and set `OMP_SECRET_KEY` to that service's key. The gateway sends the key in the `X-Secret-Key` header.
 
-For an OpenAI-compatible provider, set `OMP_COMPAT_BASE_URL`,
-`OMP_COMPAT_API_KEY` and `OMP_COMPAT_MODEL` in `.env`. Set the model to its
-provider ID, such as `glm-5.3-flash`. Compose derives `compat/<model-id>`
-for both A2A requests and the sidecar default. The sidecar creates
-`models.yml` on first start. If its agent volume already contains that file,
-update it to match the new provider before restarting the sidecar.
+**Use an OpenAI-compatible provider.** Set `OMP_COMPAT_BASE_URL`, `OMP_COMPAT_API_KEY` and `OMP_COMPAT_MODEL` together. The model is the provider's own ID, such as `glm-5.3-flash`; Compose adds the `compat/` prefix. The sidecar writes `models.yml` on first start. If its volume already has that file, update it for the new provider before restarting.
+
+**Add another provider variable.** The bundled sidecar receives only the variables listed under `omp.environment` in [docker-compose.yml](docker-compose.yml). Add yours there.
 
 ## Configuration and maintenance
 
 | Change | Action |
 |---|---|
 | `.env` values | Run `python scripts/generate_env.py --force`, then `docker compose up -d --force-recreate`. Include `--profile omp` before `up` if using the sidecar. |
-| Mounted module code or [addon manifests](addons/README.md) | Run `docker compose restart gateway`. |
+| Engine or Identity code, or [addon manifests](addons/README.md) | Run `docker compose restart gateway`. |
 | Gateway scripts, Dockerfile or dependencies | Run `docker compose up -d --build gateway`. |
 | Stop services and keep data | Run `docker compose --profile omp down`. |
 
-The generator creates four secrets in `.env` and writes the gateway settings
-to `env/settings.local.json`. Both files are ignored by Git. `--force` keeps
-existing nonempty secrets and fills blank ones. The warning about port `3199`
-refers to the separate identity development server.
+### Settings and secrets
 
-PostgreSQL sets the role password when it initializes the data volume.
-Changing `.env` alone leaves the stored password unchanged. To rotate it,
-update the database role and `.env` together, then regenerate the settings
-and recreate the services. **`make clean` deletes the project's named
-volumes**, including the databases, Redis state and OMP data.
+`generate_env.py` fills four secrets in `.env` and writes the gateway's settings to `env/settings.local.json`. Git ignores both files. With `--force`, it keeps existing secrets and fills only blank ones. It overwrites hand edits to `env/settings.local.json`, so change `.env` instead. Its warning about port `3199` concerns the separate Identity development server; you can ignore it here.
+
+### Change the database password
+
+PostgreSQL stores the password when it first creates its data volume, so editing `.env` alone locks the gateway out. Change the database role and `.env` together, regenerate the settings, then recreate the services.
+
+### Make shortcuts
+
+| Command | What it does |
+|---|---|
+| `make init` | Generates the configuration; `make init FORCE=1` regenerates it |
+| `make build`, `make up`, `make down` | Builds, starts or stops the stack |
+| `make ps`, `make logs`, `make health` | Shows containers, logs or the health status |
+| `make migrate-engine` | Runs the Engine migrations |
+| `make bootstrap-admin` | Creates the first administrator from `ADMIN_EMAIL`, `ADMIN_DISPLAY_NAME` and `WMI_ADMIN_PASSWORD` |
+| `make clean` | **Deletes all data**: both databases, Redis and OMP volumes |
+
+## Before you expose this stack
+
+The default setup is built for one developer's machine. These gaps are open:
+
+| Gap | Why it matters | What to do |
+|---|---|---|
+| Both modules connect as `POSTGRES_USER`, which the PostgreSQL image creates as a superuser | A superuser bypasses row security, so the database does not back up the Engine's tenant checks | Give each module a restricted role, and keep a separate role for migrations |
+| Private packages install from each repository's `main` branch | Two builds of the same commit can differ | Pin each package to a commit in `requirements-silvaengine.txt` |
+| PostgreSQL, Redis and OMP publish ports on every network interface | Other machines on the network may reach them | Remove the port mappings or bind them to `127.0.0.1` |
+| `/health` reports on the gateway only | A failed module can go unnoticed | Add a check for each module |
+
+The [delivery plan](../website_management_platform/docs/DEVELOPMENT_PLAN.md) tracks the platform's launch gates.
 
 ## Integration tests
 
-**Use disposable databases and Redis for tests.** The identity fixtures
-truncate tables, including user accounts and role assignments. From the host,
-use the published ports and `127.0.0.1` in connection URLs. Export the
-variables in your test shell before running pytest.
+> **Do not run these tests against a stack you want to keep.**
+>
+> - The Identity tests empty every Identity table, including accounts and roles. They accept a database named `wmi`, which is this stack's own name for it. To use a separate database, name it in `WMI_TEST_ALLOW_DATABASE`.
+> - The Engine tests roll migrations back to `0005`, which drops the improvement and social tables and their data.
+
+From the host, use `127.0.0.1` and the published ports in connection URLs. Set the variables in your shell before running pytest.
 
 | Project | Required environment | Command from the project directory |
 |---|---|---|
 | `website_management_identity_engine` | `WMI_DATABASE_URL` for `wmi`, `WMI_REDIS_URL` for Redis database `0`, and `WMI_JWT_SECRET` from `JWT_SECRET` | `python -m pytest website_management_identity_engine/tests -q` |
-| `website_management_engine` | `TEST_DATABASE_URL` for the migrated `wme` database | `python -m pytest website_management_engine/tests -q` |
-## Development plan reference
+| `website_management_engine` | `TEST_DATABASE_URL` for a disposable Engine database | `python -m pytest website_management_engine/tests -q` |
 
-This repository has no `DEVELOPMENT_PLAN.md`; this README is the deployment
-plan. The subsections below map the deployment to the per-project plans under
-`docs/DEVELOPMENT_PLAN.md` in the sibling repositories.
+## Troubleshooting
 
-### Architecture position
-
-The gateway is the only service the workbench and the public site reach. It
-hosts four modules through the SilvaEngine manifest loader, runs two
-PostgreSQL databases (`wme` for the engine, `wmi` for identity) and one Redis
-for sign-in state. Each module declares its own routes in a manifest under
-[addons/](addons/); the engine and identity routes trust only the session
-bridge shipped inside the identity project
-(`website_management_identity_engine.gateway_bridge:IdentityAuthorizerBridge`,
-registered in [scripts/gateway_app.py](scripts/gateway_app.py)).
-
-| Concern | Where it lives here | Where the owning project plans it |
+| Symptom | Likely cause | Fix |
 |---|---|---|
-| Route manifest loading | [routes.yaml](routes.yaml) → [scripts/merge_addon_routes.py](scripts/merge_addon_routes.py) → `/app/data/_addons_generated.yaml` | Each module's `…/docs/DEVELOPMENT_PLAN.md` §"Architecture" |
-| App factory, settings load, bridge registration | [scripts/gateway_app.py](scripts/gateway_app.py), [scripts/json_settings.py](scripts/json_settings.py) | `website_management_identity_engine/docs/DEVELOPMENT_PLAN.md` §7 (token checking), §9 (settings) |
-| Two databases on one PostgreSQL server | `postgres/init/`, [docker-compose.yml](docker-compose.yml) `wme`/`wmi` | Engine §4 (persistence), identity §5 (tables) |
-| OMP agent sidecar (optional `omp` profile) | `omp` service, [docker-compose.yml](docker-compose.yml) | `website_management_agent_system/docs/DEVELOPMENT_PLAN.md` |
-| Workbench — runs separately, never in this Compose stack | Not in this repository | `website_management_workbench/docs/DEVELOPMENT_PLAN.md` |
+| The build fails while installing private packages | The deploy key is missing or cannot read a repository | Check `secrets/silvaengine_deploy_key` and its access |
+| Compose reports that a mount source does not exist | `WM_SRC` is wrong, or the settings file was never generated | Set `WM_SRC=..` and run `python scripts/generate_env.py --force` |
+| The gateway cannot connect to PostgreSQL after a password change | The stored password and `.env` differ | See [Change the database password](#change-the-database-password) |
+| Engine requests fail on a new database | The migrations have not run | Run `docker compose --profile ops run --rm engine-migrate` |
+| A2A tasks fail but everything else works | No OMP service is running | Start the `omp` profile or set `OMP_API_URL` |
+| A manifest change has no effect | The merged file is written only at container start | Run `docker compose restart gateway` |
 
-### Plan sections that reference this deployment
+## Learn more
 
-| Project plan | Section | What it asks of this deployment |
-|---|---|---|
-| `website_management_identity_engine/docs/DEVELOPMENT_PLAN.md` | §13 Owner steps before live use (step 1) | Follow [this README](README.md); confirm `IdentityAuthorizerBridge` is registered for both the identity and engine routes in [addons/](addons/); stop on signature-only fallback. Cross-links: the identity manifest, the engine manifest |
-| `website_management_identity_engine/docs/DEVELOPMENT_PLAN.md` | §11.1 (Engine changes) — gated by phase X-1 | The engine must trust the gateway-injected principal and refuse signed-out sessions through the same identity bridge. X-1 completes when the engine suite passes with `auth_bridge: identity` active on `/website_management_graphql` (see the phase table in identity §8) |
-| `website_management_identity_engine/docs/DEVELOPMENT_PLAN.md` | §11.2 (Workbench sign-in) — gated by phase X-2 | The workbench reaches this gateway at `WMS_IDENTITY_URL` and `WMS_ENGINE_URL` (env names changed from the earlier single `WMS_GATEWAY_URL`) |
-| `website_management_identity_engine/docs/DEVELOPMENT_PLAN.md` | §11.3 (Workbench admin screens) — gated by phase X-3 | Administration mutations go through `/…/identity_graphql` and `/…/website_management_graphql` with `Part-Id` set |
-| `website_management_identity_engine/docs/DEVELOPMENT_PLAN.md` | §12 Verification, scenario X-4 | Repeat the gateway token/revocation scenarios on this stack before live use |
-| `website_management_engine/docs/DEVELOPMENT_PLAN.md` | §3 Architecture, §10 Operations | Engine plans its own gateway registration (`wme`, `website_management_graphql`) — this repository is the deployment that hosts it |
-| `website_management_workbench/docs/DEVELOPMENT_PLAN.md` | §3 Stack (§3 request architecture), §12 Validation | Workbench is the signed-in consumer of the two module routes; no direct link back to this README |
-
-`website_management_identity_engine/docs/DEVELOPMENT_PLAN.md` §11.2/X-2 and
-§11.3/X-3 are the two sections the workbench plan inherits from its
-sign-in/admin work; the workbench plan itself does not link to this README.
-
-### Addon manifests in `addons/`
-
-Each `.yaml` under [addons/](addons/) is a SilvaEngine module manifest. The
-entrypoint merges them in filename order at container start
-([docker-entrypoint.sh](docker-entrypoint.sh) →
-[scripts/merge_addon_routes.py](scripts/merge_addon_routes.py)); a container
-restart is enough for manifest-only edits
-([addons/README.md](addons/README.md)).
-
-| Manifest | Module / transport | Routes declared | Authorization |
-|---|---|---|---|
-| [addons/website_management_engine.yaml](addons/website_management_engine.yaml) | `website_management_engine`, `graphql` | `POST /{endpoint_id}/website_management_graphql` | `auth_bridge: identity`; the engine trusts the claims the bridge injects |
-| [addons/website_management_identity_engine.yaml](addons/website_management_identity_engine.yaml) | `website_management_identity_engine`, `graphql` | `POST /{endpoint_id}/identity_graphql` | `auth_bridge: identity`; `auth: false` so anonymous sign-in passes; `initialize_tables: true` re-seeds on start |
-| [addons/a2a_protocol_plugin.yaml](addons/a2a_protocol_plugin.yaml) | `a2a_protocol_plugin`, `hybrid` | `/a2a` (JSON-RPC), `/a2a_core_graphql`, `/a2a_sse` (GET + POST), `/.well-known/agent-card.json` | Agent card is public; every other route uses the gateway's token check; starts the A2A scheduler via `on_startup` |
-| [addons/mcp_protocol_plugin.yaml](addons/mcp_protocol_plugin.yaml) | `mcp_protocol_plugin`, `hybrid` | `/mcp` (JSON-RPC), `/mcp_daemon_graphql`, `/sse` (GET + POST), `/mcp_async_execute`, `/mcp_async/status/{task_id}`, `/admin/cache`, `/admin/cache/refresh`, `/mcp_info` | All routes use the gateway's token check; explicit `exception_handlers` map daemon errors to 400/401/429/500 |
-
-The two Website Management manifests also declare
-`config_overrides: database_url` mapped to the shared settings keys
-`wme_database_url` and `wmi_database_url` so the modules never see each
-other's database.
-
-### Configuration drifts to watch
-
-| Moving part | Current value | What breaks if it drifts |
-|---|---|---|
-| [supervisord.conf](supervisord.conf) `PYTHONPATH` order | `/usr/local/lib/python3.12:/usr/local/lib/python3.12/site-packages:/app/modules` — framework paths listed before the modules dir. This is set inside the `environment=` line of `[program:website-management-gateway]`, which **overrides** the simpler `PYTHONPATH=/app/modules` that [docker-compose.yml](docker-compose.yml) passes to the container | Dropping the `site-packages` segment makes the pip-installed `silvaengine_gateway` unreachable; dropping `/app/modules` hides the two mounted module packages; replacing the supervisord line with only the compose value leaves the same final state, but only because the compose value still lists `/app/modules` |
-| `A2A_AI_AGENT_TYPE` default | `.env.example` says `omp`; [scripts/generate_env.py](scripts/generate_env.py) falls back to `"omp"` when the variable is blank, so the generated `env/settings.local.json` still gets `a2a_ai_agent_type: "omp"` | Editing only the manifest comment or `.env.example` does not change the effective default — the generator is the single source. An external agent is configured by writing a non-empty value, not by removing this one |
-| `env/settings.local.json` | Regenerated by [scripts/generate_env.py](scripts/generate_env.py) (4 secrets + the settings shape in [env/settings.example.json](env/settings.example.json)); `--force` preserves existing nonempty secrets | Hand-edited values survive until the next `--force`; both this file and `.env` are ignored by Git ([.gitignore](.gitignore)), so a fresh clone has neither |
-| [docker-compose.yml](docker-compose.yml) `engine-migrate` `PYTHONPATH` | `/app/eng-src` (the bind-mounted engine project root, with the migration package as `working_dir`) | Setting this to the gateway's own `/app/modules` breaks Alembic because the migration tree is not under `/app/modules` |
-| `WM_SRC` vs `PROJECTS_FOLDER` in `.env` | [scripts/generate_env.py](scripts/generate_env.py) and `.env.example` set `WM_SRC=${PROJECTS_FOLDER}`; compose falls back `WM_SRC → PROJECTS_FOLDER → ../www/projects` | Removing `WM_SRC` from `.env` while `PROJECTS_FOLDER` is also unset silently mounts `../www/projects`, which does not exist in this repository layout |
-| The OMP sidecar build context | `../../docker-a2a-gateway/pi/` in [docker-compose.yml](docker-compose.yml) — a sibling repository outside `continuumint` | Renaming or moving `docker-a2a-gateway` breaks the `omp` profile build; the sidecar is optional and the gateway works without it |
-| `secrets/silvaengine_deploy_key` | Required (`required=true`) by the Docker BuildKit mount that installs [requirements-silvaengine.txt](requirements-silvaengine.txt) | The image build fails without it; rotated keys need a rebuild (the key is mounted only during `pip install`) |
-| Identity `initialize_tables: true` | Declared in [addons/website_management_identity_engine.yaml](addons/website_management_identity_engine.yaml) | Flipping it to `false` leaves a fresh `wmi` database without tables or the seeded platform role; the statements are idempotent so leaving it on is safe |
-
-The engine module's Alembic revisions are *not* applied at startup — run
-`docker compose --profile ops run --rm engine-migrate` after pulling a new
-image (see "Build, start and migrate" above).
+- [Routes and addon manifests](addons/README.md)
+- [Development plan](docs/DEVELOPMENT_PLAN.md): design, session checks, configuration to watch and open work
+- [Engine operations runbook](../website_management_engine/docs/OPERATIONS_RUNBOOK.md): migrations, scheduled jobs and recovery

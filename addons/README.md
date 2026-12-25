@@ -1,36 +1,58 @@
 # Gateway routes
 
-Prefix each path with `/{endpoint_id}`. For the two Website Management
-GraphQL routes, send the tenant ID in the `Part-Id` header.
+Each file in this folder registers one module with the gateway. Every path below starts with `/{endpoint_id}`. For the Engine and Identity routes, send the tenant ID in the `Part-Id` header.
 
-| Manifest | Routes | Authentication |
+## Website Management
+
+| Manifest | Route | Session check |
 |---|---|---|
-| [Engine](website_management_engine.yaml) | `POST /website_management_graphql` | The identity bridge checks the session. The route requires a token. |
-| [Identity](website_management_identity_engine.yaml) | `POST /identity_graphql` | The identity bridge decides which operations can run anonymously, including sign-in. |
-| [A2A](a2a_protocol_plugin.yaml) | `/a2a`, `/a2a_core_graphql`, `/a2a_sse`, `/.well-known/agent-card.json` | The agent card is public. All other routes use the gateway's token check. |
-| [MCP](mcp_protocol_plugin.yaml) | `/mcp`, `/mcp_daemon_graphql`, `/sse`, `/mcp_async_execute`, `/mcp_async/status/{task_id}`, `/admin/cache`, `/admin/cache/refresh`, `/mcp_info` | All routes use the gateway's token check. |
+| [Engine](website_management_engine.yaml) | `POST /website_management_graphql` | Identity bridge; a token is required |
+| [Identity](website_management_identity_engine.yaml) | `POST /identity_graphql` | Identity bridge; it allows listed operations, such as sign-in, without a token |
 
-[The app factory](../scripts/gateway_app.py) registers `auth_bridge: identity`
-for the engine and identity modules. Each manifest maps `database_url` to
-its own setting through `config_overrides`. The engine uses
-`{setting:wme_database_url}` and identity uses `{setting:wmi_database_url}`.
+[The app factory](../scripts/gateway_app.py) registers the bridge that `auth_bridge: identity` refers to. Each manifest also points `database_url` at its own setting, so neither module receives the other's database address:
+
+| Module | Setting |
+|---|---|
+| Engine | `{setting:wme_database_url}` |
+| Identity | `{setting:wmi_database_url}` |
+
+## A2A plugin
+
+The agent card is public. Every other route uses the gateway's token check. Agent tasks also need an [OMP service](../README.md#run-the-optional-omp-agent).
+
+| Route | Purpose |
+|---|---|
+| `POST /a2a` | JSON-RPC requests |
+| `POST /a2a_core_graphql` | Agents, tasks, messages and settings |
+| `GET /a2a_sse` | Task event stream |
+| `POST /a2a_sse` | JSON-RPC message, also pushed to connected streams |
+| `GET /.well-known/agent-card.json` | Public agent description |
+
+## MCP plugin
+
+Every route uses the gateway's token check.
+
+| Route | Purpose |
+|---|---|
+| `POST /mcp` | JSON-RPC requests |
+| `POST /mcp_daemon_graphql` | Functions, modules and settings |
+| `GET /sse` | Event stream |
+| `POST /sse` | JSON-RPC message, also pushed to connected streams |
+| `POST /mcp_async_execute` | Start a background tool run |
+| `GET /mcp_async/status/{task_id}` | Check a background run |
+| `POST /admin/cache/refresh` | Refresh the cache |
+| `DELETE /admin/cache` | Clear the cache for a partition |
+| `GET /mcp_info` | Endpoint information |
+
+A listed route shows only that the manifest declares it. It does not prove that a complete workflow behind it works.
 
 ## Add or change a route
 
-1. Make the package importable in the container. The gateway mounts the
-   platform packages under `/app/modules` and installs the protocol plugins
-   when it builds the image.
-2. Add a `.yaml` or `.yml` file here with a module mapping or a list of
-   mappings. To disable a file, prefix its name with `_` or rename it to
-   `module.yaml.disabled`. A file named `module.disabled.yaml` still loads.
-3. For manifest-only changes, run `docker compose restart gateway` from the
-   [gateway directory](../README.md). Rebuild for new image dependencies
-   or recreate the container for new mounts.
-4. Check `docker compose logs gateway` for the loaded module names and
-   `logs/gateway.log` for `Config initialized`. A module can fail while
-   the gateway health check still passes.
+1. **Make the package importable.** The two platform packages are mounted under `/app/modules`. The plugins are installed when the image is built.
+2. **Add a `.yaml` or `.yml` file here** with one module or a list of modules.
+3. **Apply the change.** For a manifest edit, run `docker compose restart gateway` from the [gateway folder](../README.md). Rebuild the image for a new dependency, and recreate the container for a new mount.
+4. **Check that it loaded.** Look for the module's name in `docker compose logs gateway` and for `Config initialized` in `logs/gateway.log`. The health check can pass even when a module failed.
 
-At startup, [the merge script](../scripts/merge_addon_routes.py) loads the
-files in filename order and writes `/app/data/_addons_generated.yaml`.
-[routes.yaml](../routes.yaml) includes that generated list. Make changes in
-the source manifests so they survive the next restart.
+To disable a file, start its name with `_` or rename it to `module.yaml.disabled`. A file named `module.disabled.yaml` still loads.
+
+At startup, [the merge script](../scripts/merge_addon_routes.py) combines these files in filename order into `/app/data/_addons_generated.yaml`, which [routes.yaml](../routes.yaml) includes. Edit the files here, not the generated one: it is rewritten at every start.

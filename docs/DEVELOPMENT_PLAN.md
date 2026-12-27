@@ -1,8 +1,29 @@
 # Docker gateway development plan
 
+## Consolidated platform alignment
+
+This is the Gateway development and deployment plan. The [platform plan](https://github.com/continuumint/website_management_platform/blob/main/docs/DEVELOPMENT_PLAN.md) defines release gates and the [task tracker](https://github.com/continuumint/website_management_platform/blob/main/docs/PHASE_TASKS.md) records cross-project assignments. The gateway routes and authenticates; it does not own tenant grants, content decisions or provider business logic.
+
+| Phase | Gateway responsibility | Acceptance |
+|---|---|---|
+| 0–1 | Pin images and private packages, separate bootstrap/migration/runtime database roles, restrict ports and check each module's readiness. Preserve verified Identity bridge on both routes. | P0-02, P1-01/05, TEN-01–03: foreign token denied, revoked session denied next request, runtime cannot bypass RLS. |
+| 2–3 | Route authorized Marketing and Website calls without accepting caller-supplied identity. Preserve owning-service errors and scope. | ADS-01/02, REV-01–03 |
+| 4 | Support distinct scoped CI identity for exact site/environment release claims; keep Cloudflare secrets in protected CI, not gateway or Agent. | P4-02, REL-03/04, DEP-02/03 |
+| 5–6 | Route bounded service reads without transferring property credentials; retain site scope through cutover. | ANA-01/02, P6-02/03 |
+| 7 | Implement authenticated A2A task and stream ownership for operator assistance, separate from public visitor relay. Revalidate on resume, bound timeouts and support cancellation. | GW-C6, P7-02–04, TEN-03 |
+| 8 | Route social operations to the owning service; do not turn a gateway credential into publishing authority. | SOC-04 |
+
+### Deployment and recovery checklist
+
+1. Generate settings with `scripts/generate_env.py`, preserving existing database secrets on regeneration. Never commit `.env`, local settings or deploy keys. Pin private dependencies and build from reviewed inputs.
+2. Validate `docker compose config --quiet`, start the isolated stack and inspect service health plus each module initialization. Run Engine migrations through the `ops` profile under migration credentials, not on gateway startup.
+3. Verify runtime database grants and route authorization with two synthetic tenants. Workbench calls the gateway server-side; do not loosen browser origins to work around a failure.
+4. Keep optional OMP independent of the default stack. Registered A2A/MCP manifests do not prove an authenticated operator assistant. Enable only after scoped task, cancellation, revocation and stream tests pass.
+5. On outage stop new dispatch, preserve correlation and fence IDs, and reconcile owning-service outcomes before retrying. Restore to isolated infrastructure, verify roles and modules, then obtain approval to resume. `make clean` deletes volumes; never use it as routine recovery.
+
 **Status:** runs locally; not approved for public use · **Updated:** 2026-12-24
 
-This plan explains how the gateway is put together, what can go wrong when it changes and what is still open. For setup and daily operation, use the [README](../README.md). For platform status and shared terms, use the [delivery plan](../../website_management_platform/docs/DEVELOPMENT_PLAN.md).
+This plan explains how the gateway is put together, what can go wrong when it changes and what is still open. For setup and daily operation, use the [README](../README.md).
 
 ## 1. What this project is
 
@@ -94,7 +115,7 @@ The registration uses a private attribute of the gateway framework, so a framewo
 
 ### Gateway confirmations
 
-The [platform table](../../website_management_platform/docs/DEVELOPMENT_PLAN.md#gateway-confirmations) holds the status of GW-C1 to GW-C7. These four need work in this project:
+The [platform table](https://github.com/continuumint/website_management_platform/blob/main/docs/DEVELOPMENT_PLAN.md#gateway-confirmations) holds the status of GW-C1 to GW-C7. These four need work in this project:
 
 | ID | What to prove here |
 |---|---|

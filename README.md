@@ -204,4 +204,4 @@ From the host, use `127.0.0.1` and the published ports in connection URLs. Set t
 
 - [Routes and addon manifests](addons/README.md)
 - [Development plan](docs/DEVELOPMENT_PLAN.md): design, session checks, configuration to watch and open work
-- [Engine operations runbook](../website_management_engine/docs/OPERATIONS_RUNBOOK.md): migrations, scheduled jobs and recovery
+- [Engine operations and certification](https://github.com/continuumint/website_management_engine/blob/master/docs/DEVELOPMENT_PLAN.md#consolidated-operations-and-certification): migrations, scheduled jobs and recovery

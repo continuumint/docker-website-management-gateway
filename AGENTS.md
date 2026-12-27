@@ -7,7 +7,7 @@ Rules for people and coding agents changing this project. [CODING_STANDARDS.md](
 | [README](README.md) | Setup, operation and troubleshooting |
 | [Development plan](docs/DEVELOPMENT_PLAN.md) | Design, configuration to watch and open work |
 | [Route guide](addons/README.md) | Every route and how to add one |
-| [Platform plan](../website_management_platform/docs/DEVELOPMENT_PLAN.md) | Cross-project status and launch gates |
+| [Platform plan](https://github.com/continuumint/website_management_platform/blob/main/docs/DEVELOPMENT_PLAN.md) | Cross-project status and launch gates |
 
 ## What this project is
 

@@ -82,7 +82,10 @@ services:
     logging: *default-logging
 
   postgres:
-    image: postgres:${POSTGRES_VERSION:-16}
+    # Phase 1: pin by digest to make upgrades explicit.
+    # Recorded in docs/PHASE_0_PINS.md (postgres@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d).
+    # Override via POSTGRES_IMAGE to test new digests without editing compose.
+    image: ${POSTGRES_IMAGE:-postgres@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d}
     container_name: ${POSTGRES_CONTAINER_NAME:-website-management-postgres}
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-wme}
@@ -107,7 +110,8 @@ services:
     logging: *default-logging
 
   redis:
-    image: redis:${REDIS_VERSION:-7}
+    # Phase 1: pin by digest. Recorded in docs/PHASE_0_PINS.md (redis@sha256:4fa24486b8bcca8eec45ee0eb166edc674795e53a2b53d1a9ef263eecebaac85).
+    image: ${REDIS_IMAGE:-redis@sha256:4fa24486b8bcca8eec45ee0eb166edc674795e53a2b53d1a9ef263eecebaac85}
     container_name: ${REDIS_CONTAINER_NAME:-website-management-redis}
     ports:
       - "${REDIS_HOST_PORT:-6399}:6379"

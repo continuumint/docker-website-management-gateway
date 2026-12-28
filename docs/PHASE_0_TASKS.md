@@ -23,6 +23,9 @@ For T0-02 the acceptance is **P0-01** and **P0-02**:
 
 For T0-06 the acceptance is **P0-02**, **P0-03**, and **P0-04**:
 
+- **P0-02** — Schema drift and link checks exit 0. Consumer digests match pinned contracts. Valid, denied, duplicate, conflicting and pending fixtures have defined results.
+  - Pass evidence: Revision manifest, check logs, fixture results, migration and restricted-role design.
+
 - **P0-03** — Marketing accepts atomic local-only intake, C1–C5, original-key lookup, inbox, notifications and recovery responsibilities. Provider readiness, C28, CI identity and disposable target plans have owners.
   - Pass evidence: Written commitment, versioned request and receipt examples, dependency and credential-scope review.
 
